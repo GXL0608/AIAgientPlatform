@@ -10,12 +10,13 @@
     "clean": "rm -rf .next"
   },
   "dependencies": {
-    "@edu/types": "workspace:*",
-    "@edu/core": "workspace:*",
     "@edu/chat-engine": "workspace:*",
-    "next": "^15.1.0",
+    "@edu/core": "workspace:*",
+    "@edu/types": "workspace:*",
+    "next": "14.2.21",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "zustand": "^5.0.11"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",

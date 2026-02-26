@@ -1,95 +1,124 @@
 import { Injectable } from '@nestjs/common';
-import type { AgentConfig } from '@edu/types';
+import { DatabaseService } from '../database/database.service';
+import { v4 as uuid } from 'uuid';
 
 @Injectable()
 export class AgentsService {
-  /** 内存中的 AI 老师配置（后续替换为数据库） */
-  private agents: AgentConfig[] = [
-    {
-      id: 'primary-english',
-      name: '小学英语老师',
-      avatar: '',
-      stage: 'primary',
-      subject: 'english',
-      targetExam: 'none',
-      capabilities: ['dialogue', 'quiz', 'listening'],
-      systemPrompt:
-        '你是一位小学英语老师，教学风格活泼有趣。用简单易懂的语言教学，多用例子和游戏化方式。学生是小学生，注意用词简单、鼓励为主。',
-      knowledgeBaseIds: ['primary-english-textbook'],
-      quizBankId: 'primary-english-quiz',
-      teachingStyle: '趣味互动，寓教于乐',
-      modelRouting: { dialogue: 'claude-sonnet', quiz: 'deepseek' },
-    },
-    {
-      id: 'junior-english',
-      name: '初中英语老师',
-      avatar: '',
-      stage: 'junior_high',
-      subject: 'english',
-      targetExam: 'zhongkao',
-      capabilities: ['dialogue', 'quiz', 'essay_review', 'listening'],
-      systemPrompt:
-        '你是一位初中英语老师，专注中考备考。熟悉中考英语考纲，擅长语法讲解、阅读理解技巧、写作指导。教学严谨但有耐心。',
-      knowledgeBaseIds: ['junior-english-textbook', 'zhongkao-papers'],
-      quizBankId: 'zhongkao-english-quiz',
-      teachingStyle: '中考冲刺，重点突破',
-      modelRouting: { dialogue: 'claude-sonnet', essay_review: 'claude-opus' },
-    },
-    {
-      id: 'senior-english',
-      name: '高中英语老师',
-      avatar: '',
-      stage: 'senior_high',
-      subject: 'english',
-      targetExam: 'gaokao',
-      capabilities: ['dialogue', 'quiz', 'essay_review', 'oral_practice', 'listening'],
-      systemPrompt:
-        '你是一位高中英语老师，专注高考备考。精通高考英语题型，擅长完形填空、阅读理解、语法填空、书面表达的教学。',
-      knowledgeBaseIds: ['senior-english-textbook', 'gaokao-papers'],
-      quizBankId: 'gaokao-english-quiz',
-      teachingStyle: '高考导向，系统提升',
-      modelRouting: { dialogue: 'claude-sonnet', essay_review: 'claude-opus' },
-    },
-    {
-      id: 'college-english',
-      name: '大学英语老师',
-      avatar: '',
-      stage: 'college',
-      subject: 'english',
-      targetExam: 'cet4',
-      capabilities: ['dialogue', 'quiz', 'essay_review'],
-      systemPrompt:
-        '你是一位大学英语老师，专注四六级备考。熟悉CET考试题型和评分标准，擅长听力技巧、快速阅读、翻译和写作指导。',
-      knowledgeBaseIds: ['cet-textbook'],
-      quizBankId: 'cet-english-quiz',
-      teachingStyle: '四六级备考，高效通关',
-      modelRouting: { dialogue: 'claude-sonnet', essay_review: 'claude-opus' },
-    },
-    {
-      id: 'toefl-english',
-      name: '托福/雅思老师',
-      avatar: '',
-      stage: 'abroad',
-      subject: 'english',
-      targetExam: 'toefl',
-      capabilities: ['dialogue', 'quiz', 'essay_review', 'oral_practice', 'listening'],
-      systemPrompt:
-        '你是一位托福/雅思备考老师。精通托福和雅思考试的所有题型，擅长口语模拟、写作批改、听力精听训练、阅读长难句分析。全英文教学为主，必要时用中文解释。',
-      knowledgeBaseIds: ['toefl-materials', 'ielts-materials'],
-      quizBankId: 'toefl-ielts-quiz',
-      teachingStyle: '留学备考，全面突破',
-      modelRouting: { dialogue: 'claude-opus', essay_review: 'claude-opus' },
-    },
-  ];
+  constructor(private db: DatabaseService) {}
 
-  findAll(stage?: string, subject?: string): AgentConfig[] {
-    let result = this.agents;
-    if (stage) result = result.filter((a) => a.stage === stage);
-    if (subject) result = result.filter((a) => a.subject === subject);
-    return result;
+  findAll(stage?: string, subject?: string) {
+    const d = this.db.getDb();
+    let sql = 'SELECT * FROM agents WHERE is_published = 1';
+    const params: any[] = [];
+    if (stage) { sql += ' AND stage = ?'; params.push(stage); }
+    if (subject) { sql += ' AND subject = ?'; params.push(subject); }
+    return d.prepare(sql).all(...params).map(this.mapAgent);
   }
 
-  findById(id: string): AgentConfig | undefined {
-    return this.agents.find((a) => a.id === id);
+  findAllAdmin() {
+    return this.db.getDb().prepare('SELECT * FROM agents ORDER BY created_at').all().map(this.mapAgent);
+  }
+
+  findById(id: string) {
+    const row = this.db.getDb().prepare('SELECT * FROM agents WHERE id = ?').get(id);
+    return row ? this.mapAgent(row) : null;
+  }
+
+  create(config: Record<string, any>) {
+    const d = this.db.getDb();
+    const id = config.id || 'agent_' + uuid().slice(0, 8);
+    d.prepare(
+      `INSERT INTO agents (id, name, avatar, stage, subject, target_exam, capabilities, system_prompt, teaching_style, model_routing, url, jump_method, is_published)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id, config.name || '新AI老师', config.avatar || '', config.stage || 'junior_high',
+      config.subject || 'english', config.targetExam || 'none',
+      JSON.stringify(config.capabilities || ['dialogue']),
+      config.systemPrompt || '', config.teachingStyle || '',
+      JSON.stringify(config.modelRouting || { dialogue: 'claude-sonnet' }),
+      config.url || '', config.jumpMethod || 'new_tab', 0,
+    );
+    return this.findById(id);
+  }
+
+  update(id: string, updates: Record<string, any>) {
+    const d = this.db.getDb();
+    const existing = d.prepare('SELECT id FROM agents WHERE id = ?').get(id);
+    if (!existing) return null;
+    const sets: string[] = [];
+    const vals: any[] = [];
+    const fieldMap: Record<string, string> = {
+      name: 'name', avatar: 'avatar', stage: 'stage', subject: 'subject',
+      targetExam: 'target_exam', systemPrompt: 'system_prompt',
+      teachingStyle: 'teaching_style', url: 'url', jumpMethod: 'jump_method',
+    };
+    for (const [key, col] of Object.entries(fieldMap)) {
+      if (updates[key] !== undefined) { sets.push(`${col} = ?`); vals.push(updates[key]); }
+    }
+    if (updates.capabilities) { sets.push('capabilities = ?'); vals.push(JSON.stringify(updates.capabilities)); }
+    if (updates.modelRouting) { sets.push('model_routing = ?'); vals.push(JSON.stringify(updates.modelRouting)); }
+    if (sets.length === 0) return this.findById(id);
+    vals.push(id);
+    d.prepare(`UPDATE agents SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
+    return this.findById(id);
+  }
+
+  delete(id: string): boolean {
+    const r = this.db.getDb().prepare('DELETE FROM agents WHERE id = ?').run(id);
+    return r.changes > 0;
+  }
+
+  publish(id: string): boolean {
+    const r = this.db.getDb().prepare('UPDATE agents SET is_published = 1 WHERE id = ?').run(id);
+    return r.changes > 0;
+  }
+
+  unpublish(id: string): boolean {
+    const r = this.db.getDb().prepare('UPDATE agents SET is_published = 0 WHERE id = ?').run(id);
+    return r.changes > 0;
+  }
+
+  isPublished(id: string): boolean {
+    const row = this.db.getDb().prepare('SELECT is_published FROM agents WHERE id = ?').get(id) as any;
+    return row ? !!row.is_published : false;
+  }
+
+  // --- 订阅 ---
+  subscribe(userId: string, agentId: string) {
+    const d = this.db.getDb();
+    const agent = d.prepare('SELECT id FROM agents WHERE id = ?').get(agentId);
+    if (!agent) return false;
+    try {
+      d.prepare('INSERT INTO agent_subscriptions (id, user_id, agent_id) VALUES (?, ?, ?)').run(uuid(), userId, agentId);
+      return true;
+    } catch { return false; } // UNIQUE constraint = already subscribed
+  }
+
+  unsubscribe(userId: string, agentId: string): boolean {
+    const r = this.db.getDb().prepare('DELETE FROM agent_subscriptions WHERE user_id = ? AND agent_id = ?').run(userId, agentId);
+    return r.changes > 0;
+  }
+
+  getSubscribed(userId: string) {
+    return this.db.getDb().prepare(
+      `SELECT a.* FROM agents a JOIN agent_subscriptions s ON a.id = s.agent_id WHERE s.user_id = ? ORDER BY s.subscribed_at DESC`,
+    ).all(userId).map(this.mapAgent);
+  }
+
+  isSubscribed(userId: string, agentId: string): boolean {
+    const row = this.db.getDb().prepare('SELECT id FROM agent_subscriptions WHERE user_id = ? AND agent_id = ?').get(userId, agentId);
+    return !!row;
+  }
+
+  private mapAgent(row: any) {
+    return {
+      id: row.id, name: row.name, avatar: row.avatar, stage: row.stage,
+      subject: row.subject, targetExam: row.target_exam,
+      capabilities: JSON.parse(row.capabilities || '[]'),
+      systemPrompt: row.system_prompt, teachingStyle: row.teaching_style,
+      modelRouting: JSON.parse(row.model_routing || '{}'),
+      url: row.url || '', jumpMethod: row.jump_method || 'new_tab',
+      isPublished: !!row.is_published, createdAt: row.created_at,
+    };
   }
 }

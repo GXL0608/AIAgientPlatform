@@ -6,39 +6,45 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: '#4F46E5',
-        tabBarInactiveTintColor: '#9CA3AF',
+        tabBarInactiveTintColor: '#AEAEB2',
         tabBarStyle: {
-          borderTopColor: '#F3F4F6',
+          borderTopWidth: 0.5,
+          borderTopColor: '#E8E8ED',
           backgroundColor: '#FFFFFF',
+          height: 52,
+          paddingBottom: 4,
         },
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600', color: '#111827' },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '500',
+        },
+        headerShown: false,
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: '学习',
+          title: '对话',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="book-outline" size={size} color={color} />
+            <Ionicons name="chatbubble-outline" size={22} color={color} />
           ),
         }}
       />
       <Tabs.Screen
         name="discover"
         options={{
-          title: '发现',
+          title: '智能体',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="compass-outline" size={size} color={color} />
+            <Ionicons name="grid-outline" size={22} color={color} />
           ),
         }}
       />
       <Tabs.Screen
         name="conversations"
         options={{
-          title: '对话',
+          title: '历史',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="chatbubbles-outline" size={size} color={color} />
+            <Ionicons name="time-outline" size={22} color={color} />
           ),
         }}
       />
@@ -47,7 +53,7 @@ export default function TabLayout() {
         options={{
           title: '我的',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-outline" size={size} color={color} />
+            <Ionicons name="person-outline" size={22} color={color} />
           ),
         }}
       />

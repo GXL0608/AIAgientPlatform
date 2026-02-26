@@ -1,114 +1,105 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, FlatList, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { apiClient, useAuth } from '../providers';
 
 interface ConversationItem {
   id: string;
   agentName: string;
+  title: string;
   lastMessage: string;
   updatedAt: string;
 }
 
-const MOCK_CONVERSATIONS: ConversationItem[] = [
-  {
-    id: '1',
-    agentName: '初中英语老师',
-    lastMessage: '好的，我们来复习一下定语从句的用法...',
-    updatedAt: '10:30',
-  },
-  {
-    id: '2',
-    agentName: '高中英语老师',
-    lastMessage: '你的作文整体结构不错，但有几个语法问题...',
-    updatedAt: '昨天',
-  },
-  {
-    id: '3',
-    agentName: '托福/雅思老师',
-    lastMessage: "Let's practice the speaking section...",
-    updatedAt: '周一',
-  },
-];
-
 export default function ConversationsScreen() {
   const router = useRouter();
+  const { isAuthenticated } = useAuth();
+  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    apiClient.getConversations()
+      .then((data) => setConversations(
+        data.map((c: any) => ({
+          id: c.id, agentName: c.agentName || 'AI 老师',
+          title: c.title, lastMessage: c.lastMessage || '',
+          updatedAt: c.updatedAt?.slice(5, 16) || '',
+        }))
+      ))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [isAuthenticated]);
 
   const renderItem = ({ item }: { item: ConversationItem }) => (
-    <TouchableOpacity
-      style={styles.item}
-      activeOpacity={0.7}
-      onPress={() => router.push(`/chat/${item.id}`)}
-    >
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>{item.agentName.charAt(0)}</Text>
+    <TouchableOpacity style={s.item} activeOpacity={0.7} onPress={() => router.push(`/chat/${item.id}`)}>
+      <View style={s.avatar}>
+        <Text style={s.avatarText}>💬</Text>
       </View>
-      <View style={styles.content}>
-        <View style={styles.topRow}>
-          <Text style={styles.name}>{item.agentName}</Text>
-          <Text style={styles.time}>{item.updatedAt}</Text>
+      <View style={s.content}>
+        <View style={s.topRow}>
+          <Text style={s.name}>{item.agentName}</Text>
+          <Text style={s.time}>{item.updatedAt}</Text>
         </View>
-        <Text style={styles.lastMsg} numberOfLines={1}>
-          {item.lastMessage}
-        </Text>
+        <Text style={s.lastMsg} numberOfLines={1}>{item.lastMessage || item.title}</Text>
       </View>
     </TouchableOpacity>
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <Text style={styles.title}>对话</Text>
+    <SafeAreaView style={s.container} edges={['top']}>
+      <View style={s.header}>
+        <Text style={s.title}>历史对话</Text>
+      </View>
       <FlatList
-        data={MOCK_CONVERSATIONS}
+        data={conversations}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={s.list}
+        refreshing={loading}
+        onRefresh={() => {
+          setLoading(true);
+          apiClient.getConversations()
+            .then((data) => setConversations(
+              data.map((c: any) => ({
+                id: c.id, agentName: c.agentName || 'AI 老师',
+                title: c.title, lastMessage: c.lastMessage || '',
+                updatedAt: c.updatedAt?.slice(5, 16) || '',
+              }))
+            ))
+            .catch(() => {})
+            .finally(() => setLoading(false));
+        }}
+        ListEmptyComponent={
+          <View style={s.empty}>
+            <Text style={s.emptyText}>{loading ? '加载中...' : '暂无对话记录'}</Text>
+          </View>
+        }
       />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
-  title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: '#111827',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-  },
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F5F5F7' },
+  header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 },
+  title: { fontSize: 24, fontWeight: '700', color: '#1D1D1F' },
   list: { paddingHorizontal: 12 },
-
   item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
-    marginVertical: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', borderRadius: 14,
+    padding: 14, marginBottom: 8, borderWidth: 1, borderColor: '#F2F2F7',
   },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#4F46E5',
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: 44, height: 44, borderRadius: 12, backgroundColor: '#EEF2FF',
+    justifyContent: 'center', alignItems: 'center',
   },
-  avatarText: { color: '#FFFFFF', fontSize: 18, fontWeight: '600' },
+  avatarText: { fontSize: 20 },
   content: { flex: 1, marginLeft: 12 },
-  topRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  name: { fontSize: 15, fontWeight: '600', color: '#111827' },
-  time: { fontSize: 12, color: '#9CA3AF' },
-  lastMsg: { fontSize: 13, color: '#6B7280', marginTop: 4 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  name: { fontSize: 15, fontWeight: '600', color: '#1D1D1F' },
+  time: { fontSize: 12, color: '#AEAEB2' },
+  lastMsg: { fontSize: 13, color: '#86868B', marginTop: 3 },
+  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 100 },
+  emptyText: { fontSize: 14, color: '#AEAEB2' },
 });

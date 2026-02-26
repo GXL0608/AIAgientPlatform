@@ -1,5 +1,7 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import Sidebar from './components/Sidebar';
+import Providers from './providers';
 
 export const metadata: Metadata = {
   title: 'AI教育平台',
@@ -12,8 +14,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="zh-CN">
-      <body>{children}</body>
+    <html lang="zh-CN" suppressHydrationWarning>
+      <body>
+        <Providers>
+          <div className="app-layout">
+            <Sidebar />
+            <main className="main-content">{children}</main>
+          </div>
+        </Providers>
+      </body>
     </html>
   );
 }

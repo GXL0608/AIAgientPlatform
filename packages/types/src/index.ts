@@ -58,6 +58,9 @@ export interface AgentConfig {
   quizBankId: string;
   teachingStyle: string;
   modelRouting: Record<string, string>;
+  url: string;
+  jumpMethod: 'new_tab' | 'embedded' | 'redirect';
+  isPublished?: boolean;
 }
 
 // ============================================================
@@ -67,9 +70,11 @@ export interface AgentConfig {
 export interface User {
   id: string;
   phone?: string;
+  username?: string;
   email?: string;
   nickname: string;
   avatar?: string;
+  role: 'user' | 'admin';
   currentStage: Stage;
   targetExam: ExamTarget;
   subscription?: Subscription;
@@ -183,6 +188,29 @@ export interface LearningProgress {
   studyDays: number;
   weakPoints: string[];      // 薄弱知识点
   lastStudyAt: string;
+}
+
+// ============================================================
+// 用户设置
+// ============================================================
+
+export interface UserSettings {
+  theme: 'system' | 'light' | 'dark';
+  language: string;
+  fontSize: 'small' | 'medium' | 'large';
+  searchEnabled: boolean;
+  memoryEnabled: boolean;
+  contentRecommendation: boolean;
+  notificationEnabled: boolean;
+  studyReminder: boolean;
+  reminderTime: string;
+  autoPlayAudio: boolean;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: User;
+  settings: UserSettings;
 }
 
 // ============================================================
