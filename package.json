@@ -1,0 +1,19 @@
+{
+  "name": "edu-platform",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "dev:mobile": "pnpm --filter @edu/mobile dev",
+    "dev:web": "pnpm --filter @edu/web dev",
+    "dev:desktop": "pnpm --filter @edu/desktop dev",
+    "dev:backend": "pnpm --filter @edu/backend dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "clean": "turbo run clean"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.0",
+    "typescript": "^5.7.0"
+  }
+}

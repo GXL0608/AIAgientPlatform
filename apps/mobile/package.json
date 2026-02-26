@@ -1,0 +1,33 @@
+{
+  "name": "@edu/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "dev": "expo start",
+    "build:ios": "eas build --platform ios",
+    "build:android": "eas build --platform android",
+    "lint": "eslint .",
+    "clean": "rm -rf .expo dist"
+  },
+  "dependencies": {
+    "@edu/types": "workspace:*",
+    "@edu/core": "workspace:*",
+    "@edu/ui": "workspace:*",
+    "@edu/chat-engine": "workspace:*",
+    "@edu/quiz-engine": "workspace:*",
+    "expo": "~52.0.0",
+    "expo-router": "~4.0.0",
+    "expo-status-bar": "~2.0.0",
+    "expo-updates": "~0.27.0",
+    "react": "^18.3.1",
+    "react-native": "^0.76.0",
+    "react-native-safe-area-context": "^4.14.0",
+    "react-native-screens": "~4.4.0",
+    "@expo/vector-icons": "^14.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "typescript": "^5.7.0"
+  }
+}

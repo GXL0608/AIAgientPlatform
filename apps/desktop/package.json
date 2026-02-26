@@ -1,0 +1,28 @@
+{
+  "name": "@edu/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "dev": "electron src/main.js",
+    "build": "electron-builder",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@edu/types": "workspace:*",
+    "electron": "^33.0.0"
+  },
+  "devDependencies": {
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.edu.platform.desktop",
+    "productName": "AI教育平台",
+    "mac": {
+      "target": "dmg"
+    },
+    "win": {
+      "target": "nsis"
+    }
+  }
+}
