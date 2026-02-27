@@ -115,6 +115,65 @@ export class DatabaseService implements OnModuleInit {
     const agentCols = this.db.prepare("PRAGMA table_info(agents)").all().map((c: any) => c.name);
     if (!agentCols.includes('url')) this.db.exec("ALTER TABLE agents ADD COLUMN url TEXT DEFAULT ''");
     if (!agentCols.includes('jump_method')) this.db.exec("ALTER TABLE agents ADD COLUMN jump_method TEXT DEFAULT 'new_tab'");
+    // 智能体定价字段
+    if (!agentCols.includes('pricing_type')) this.db.exec("ALTER TABLE agents ADD COLUMN pricing_type TEXT DEFAULT 'free'");
+    if (!agentCols.includes('monthly_price')) this.db.exec("ALTER TABLE agents ADD COLUMN monthly_price INTEGER DEFAULT 0");
+    if (!agentCols.includes('quarterly_price')) this.db.exec("ALTER TABLE agents ADD COLUMN quarterly_price INTEGER DEFAULT 0");
+    if (!agentCols.includes('yearly_price')) this.db.exec("ALTER TABLE agents ADD COLUMN yearly_price INTEGER DEFAULT 0");
+    if (!agentCols.includes('trial_days')) this.db.exec("ALTER TABLE agents ADD COLUMN trial_days INTEGER DEFAULT 0");
+    if (!agentCols.includes('daily_free_quota')) this.db.exec("ALTER TABLE agents ADD COLUMN daily_free_quota INTEGER DEFAULT 0");
+
+    // 智能体订阅扩展字段
+    const subCols = this.db.prepare("PRAGMA table_info(agent_subscriptions)").all().map((c: any) => c.name);
+    if (!subCols.includes('billing_cycle')) this.db.exec("ALTER TABLE agent_subscriptions ADD COLUMN billing_cycle TEXT DEFAULT 'monthly'");
+    if (!subCols.includes('start_date')) this.db.exec("ALTER TABLE agent_subscriptions ADD COLUMN start_date TEXT");
+    if (!subCols.includes('end_date')) this.db.exec("ALTER TABLE agent_subscriptions ADD COLUMN end_date TEXT");
+    if (!subCols.includes('auto_renew')) this.db.exec("ALTER TABLE agent_subscriptions ADD COLUMN auto_renew INTEGER DEFAULT 1");
+    if (!subCols.includes('status')) this.db.exec("ALTER TABLE agent_subscriptions ADD COLUMN status TEXT DEFAULT 'active'");
+    if (!subCols.includes('trial_end_date')) this.db.exec("ALTER TABLE agent_subscriptions ADD COLUMN trial_end_date TEXT");
+
+    // 组合包表
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS subscription_bundles (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        monthly_price INTEGER NOT NULL DEFAULT 0,
+        quarterly_price INTEGER DEFAULT 0,
+        yearly_price INTEGER DEFAULT 0,
+        agent_ids TEXT NOT NULL DEFAULT '[]',
+        status TEXT DEFAULT 'active',
+        sort_order INTEGER DEFAULT 0
+      );
+
+      CREATE TABLE IF NOT EXISTS payment_orders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        order_type TEXT NOT NULL,
+        reference_id TEXT NOT NULL,
+        billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+        amount INTEGER NOT NULL,
+        original_amount INTEGER DEFAULT 0,
+        currency TEXT DEFAULT 'CNY',
+        payment_method TEXT,
+        status TEXT DEFAULT 'pending',
+        created_at TEXT DEFAULT (datetime('now')),
+        paid_at TEXT,
+        expire_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS daily_usage (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        agent_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        message_count INTEGER DEFAULT 0,
+        UNIQUE(user_id, agent_id, date)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_payment_orders_user ON payment_orders(user_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_daily_usage_lookup ON daily_usage(user_id, agent_id, date);
+    `);
   }
 
   private seedAdmin() {

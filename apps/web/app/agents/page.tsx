@@ -1,23 +1,27 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { apiClient, useAgents, agentsStore } from '../providers';
 import { useI18n } from '../i18n';
+import PricingModal from '../components/PricingModal';
+import type { AgentPricing } from '@edu/types';
 
-export default function AgentsPage() {
+export default function AgentStorePage() {
   const [search, setSearch] = useState('');
+  const [stageFilter, setStageFilter] = useState('all');
   const [loading, setLoading] = useState(true);
-  const [subscribedOpen, setSubscribedOpen] = useState(true);
-  const [allOpen, setAllOpen] = useState(true);
+  const [pricingModal, setPricingModal] = useState<AgentPricing | null>(null);
   const { agents, subscribedIds } = useAgents();
-  const router = useRouter();
   const { t } = useI18n();
 
-  const STAGE_MAP: Record<string, string> = {
-    primary: t('stage.primary'), junior_high: t('stage.junior_high'), senior_high: t('stage.senior_high'),
-    college: t('stage.college'), abroad: t('stage.abroad'),
-  };
+  const STAGES = [
+    { value: 'all', label: t('agents.allStages') },
+    { value: 'primary', label: t('stage.primary') },
+    { value: 'junior_high', label: t('stage.junior_high') },
+    { value: 'senior_high', label: t('stage.senior_high') },
+    { value: 'college', label: t('stage.college') },
+    { value: 'abroad', label: t('stage.abroad') },
+  ];
   const STAGE_COLORS: Record<string, string> = {
     primary: '#10B981', junior_high: '#4F46E5', senior_high: '#F59E0B',
     college: '#8B5CF6', abroad: '#EC4899',
@@ -34,64 +38,48 @@ export default function AgentsPage() {
 
   const handleSubscribe = async (agentId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const isSubbed = subscribedIds.has(agentId);
-    if (isSubbed) {
-      agentsStore.getState().removeSubscription(agentId);
-      await apiClient.unsubscribeAgent(agentId).catch(() => {});
-    } else {
-      agentsStore.getState().addSubscription(agentId);
-      await apiClient.subscribeAgent(agentId).catch(() => {});
-    }
-  };
-
-  const handleAgentClick = (agent: any) => {
-    if (!subscribedIds.has(agent.id)) return;
-    if (agent.url) {
-      if (agent.jumpMethod === 'embedded') {
-        router.push(`/agents/embed?url=${encodeURIComponent(agent.url)}&name=${encodeURIComponent(agent.name)}`);
-      } else if (agent.jumpMethod === 'redirect') {
-        window.location.href = agent.url;
-      } else {
-        window.open(agent.url, '_blank');
+    // Check pricing
+    try {
+      const pricing = await apiClient.getAgentPricing(agentId);
+      if (pricing && pricing.pricingType === 'paid') {
+        setPricingModal(pricing);
+        return;
       }
-    } else {
-      router.push(`/chat/${agent.id}`);
-    }
+    } catch {}
+    // Free agent — subscribe directly
+    agentsStore.getState().addSubscription(agentId);
+    await apiClient.subscribeAgent(agentId).catch(() => {});
   };
 
-  const filtered = agents.filter((a) =>
-    !search || a.name.includes(search) || a.teachingStyle.includes(search),
-  );
-  const subscribedAgents = filtered.filter((a) => subscribedIds.has(a.id));
-  const otherAgents = filtered.filter((a) => !subscribedIds.has(a.id));
+  const filtered = agents.filter((a) => {
+    if (subscribedIds.has(a.id)) return false;
+    if (stageFilter !== 'all' && a.stage !== stageFilter) return false;
+    if (search && !a.name.includes(search) && !a.teachingStyle.includes(search)) return false;
+    return true;
+  });
 
   const renderCard = (agent: any) => {
     const icon = agent.avatar || '🤖';
     const color = STAGE_COLORS[agent.stage] || '#6366F1';
-    const isSubbed = subscribedIds.has(agent.id);
+    const stageLabel = STAGES.find((s) => s.value === agent.stage)?.label || agent.stage;
     return (
-      <div key={agent.id}
-        className={`agent-card ${!isSubbed ? 'agent-card-locked' : ''}`}
-        onClick={() => handleAgentClick(agent)}>
+      <div key={agent.id} className="agent-card agent-card-locked">
         <div className="agent-card-icon" style={{ background: color }}>{icon}</div>
         <div className="agent-card-info">
           <div className="agent-card-name">{agent.name}</div>
           <div className="agent-card-desc">{agent.teachingStyle}</div>
-          {!isSubbed && <div className="agent-card-lock-hint">{t('agents.unsubscribeAfter')}</div>}
         </div>
         <div className="agent-card-tags">
-          <span className="agent-card-tag">{STAGE_MAP[agent.stage] || agent.stage}</span>
+          <span className="agent-card-tag">{stageLabel}</span>
           <button
-            className={`agent-card-tag ${isSubbed ? 'subscribed' : 'subscribe'}`}
             onClick={(e) => handleSubscribe(agent.id, e)}
             style={{
               cursor: 'pointer', border: 'none',
-              background: isSubbed ? 'var(--bg-hover)' : 'var(--primary)',
-              color: isSubbed ? 'var(--text-secondary)' : '#fff',
+              background: 'var(--primary)', color: '#fff',
               padding: '2px 10px', borderRadius: 12, fontSize: 12,
             }}
           >
-            {isSubbed ? t('agents.subscribed') : t('agents.subscribe')}
+            {t('agents.subscribe')}
           </button>
         </div>
       </div>
@@ -101,46 +89,47 @@ export default function AgentsPage() {
   return (
     <div className="agents-container">
       <div className="agents-header">
-        <h1 className="agents-title">{t('agents.title')}</h1>
-        <p className="agents-subtitle">{t('agents.subtitle')}</p>
+        <h1 className="agents-title">{t('sidebar.agentStore')}</h1>
+        <p className="agents-subtitle">{t('agents.storeSubtitle')}</p>
       </div>
+
+      {/* Search + Stage filter */}
       <div className="agents-search-bar">
         <span className="agents-search-icon">🔍</span>
         <input className="agents-search-input" placeholder={t('agents.search')} value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
+        {STAGES.map((s) => (
+          <button key={s.value} onClick={() => setStageFilter(s.value)} style={{
+            padding: '4px 14px', borderRadius: 16, fontSize: 'var(--fs-12)', cursor: 'pointer',
+            border: stageFilter === s.value ? '1px solid var(--primary)' : '1px solid var(--border-color)',
+            background: stageFilter === s.value ? 'var(--primary)' : 'var(--bg-card)',
+            color: stageFilter === s.value ? '#fff' : 'var(--text-secondary)',
+          }}>{s.label}</button>
+        ))}
+      </div>
+
       {loading ? (
         <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-secondary)' }}>{t('common.loading')}</div>
+      ) : filtered.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-tertiary)', fontSize: 'var(--fs-14)' }}>
+          {search || stageFilter !== 'all' ? t('agents.noResults') : t('agents.allSubscribed')}
+        </div>
       ) : (
-        <>
-          {/* 已订阅 */}
-          <div className="agents-section">
-            <div className="agents-section-header" onClick={() => setSubscribedOpen(!subscribedOpen)}>
-              <span className="agents-section-title-text">{t('agents.subscribed')} ({subscribedAgents.length})</span>
-              <span className="agents-section-arrow">{subscribedOpen ? '▼' : '▶'}</span>
-            </div>
-            {subscribedOpen && (
-              <div className="agents-grid">
-                {subscribedAgents.length === 0 ? (
-                  <div style={{ padding: '16px 0', color: 'var(--text-tertiary)', fontSize: 13 }}>{t('agents.noSubscription')}</div>
-                ) : subscribedAgents.map(renderCard)}
-              </div>
-            )}
-          </div>
-          {/* 全部智能体 */}
-          <div className="agents-section">
-            <div className="agents-section-header" onClick={() => setAllOpen(!allOpen)}>
-              <span className="agents-section-title-text">{t('agents.allAgents')} ({otherAgents.length})</span>
-              <span className="agents-section-arrow">{allOpen ? '▼' : '▶'}</span>
-            </div>
-            {allOpen && (
-              <div className="agents-grid">
-                {otherAgents.length === 0 ? (
-                  <div style={{ padding: '16px 0', color: 'var(--text-tertiary)', fontSize: 13 }}>{t('agents.allSubscribed')}</div>
-                ) : otherAgents.map(renderCard)}
-              </div>
-            )}
-          </div>
-        </>
+        <div className="agents-grid">
+          {filtered.map(renderCard)}
+        </div>
+      )}
+
+      {pricingModal && (
+        <PricingModal
+          pricing={pricingModal}
+          onClose={() => setPricingModal(null)}
+          onSuccess={() => {
+            agentsStore.getState().addSubscription(pricingModal.agentId);
+            setPricingModal(null);
+          }}
+        />
       )}
     </div>
   );

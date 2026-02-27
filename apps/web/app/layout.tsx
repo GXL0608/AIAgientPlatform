@@ -2,6 +2,7 @@ import './globals.css';
 import type { Metadata } from 'next';
 import Sidebar from './components/Sidebar';
 import Providers from './providers';
+import { DialogProvider } from './components/Dialog';
 
 export const metadata: Metadata = {
   title: 'AI教育平台',
@@ -17,10 +18,12 @@ export default function RootLayout({
     <html lang="zh-CN" suppressHydrationWarning>
       <body>
         <Providers>
-          <div className="app-layout">
-            <Sidebar />
-            <main className="main-content">{children}</main>
-          </div>
+          <DialogProvider>
+            <div className="app-layout">
+              <Sidebar />
+              <main className="main-content">{children}</main>
+            </div>
+          </DialogProvider>
         </Providers>
       </body>
     </html>

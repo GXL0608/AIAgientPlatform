@@ -1,52 +1,136 @@
-import { Controller, Get, Post, Body, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Put, Param, Body, Query, UseGuards } from '@nestjs/common';
+import { JwtGuard } from '../auth/jwt.guard';
+import { AdminGuard } from '../auth/admin.guard';
+import { CurrentUser } from '../auth/user.decorator';
+import { SubscriptionService } from './subscription.service';
 
-@Controller('subscription')
+@Controller()
 export class SubscriptionController {
-  @Get('plans')
-  async getPlans() {
-    return {
-      code: 0,
-      message: 'ok',
-      data: [
-        { id: 'free', name: '免费版', price: 0, period: null, features: ['每科每日5次对话', '部分题库'], maxAgents: 1 },
-        { id: 'zhongkao', name: '中考冲刺包', price: 49, period: 'monthly', features: ['初中全科AI老师', '中考真题库', '无限对话', '错题本'], maxAgents: -1 },
-        { id: 'gaokao', name: '高考冲刺包', price: 69, period: 'monthly', features: ['高中全科AI老师', '高考真题库', '无限对话', '错题本', '作文批改'], maxAgents: -1 },
-        { id: 'single', name: '单科包', price: 19, period: 'monthly', features: ['单一学科全学段', '对应题库', '无限对话'], maxAgents: -1 },
-        { id: 'abroad', name: '留学英语包', price: 99, period: 'monthly', features: ['托福/雅思AI老师', '全套题库', '口语模拟', '作文批改'], maxAgents: -1 },
-        { id: 'vip', name: '全科VIP', price: 129, period: 'monthly', features: ['所有学段所有学科', '优先响应', '高级模型', '全部功能'], maxAgents: -1 },
-      ],
-    };
+  constructor(private readonly svc: SubscriptionService) {}
+
+  // ============ 智能体定价 ============
+
+  @Get('agents/:id/pricing')
+  getAgentPricing(@Param('id') id: string) {
+    const data = this.svc.getAgentPricing(id);
+    return { code: 0, message: 'ok', data };
   }
 
-  @Get('current')
-  async getCurrentSubscription(@Headers('authorization') auth: string) {
-    return {
-      code: 0,
-      message: 'ok',
-      data: {
-        plan: 'free',
-        expireAt: null,
-        autoRenew: false,
-        usageToday: { dialogues: 2, maxDialogues: 5 },
-      },
-    };
+  @Put('agents/:id/pricing')
+  @UseGuards(AdminGuard)
+  updateAgentPricing(@Param('id') id: string, @Body() body: any) {
+    this.svc.updateAgentPricing(id, body);
+    return { code: 0, message: 'ok', data: null };
   }
 
-  @Post('subscribe')
-  async subscribe(@Body() body: { planId: string; paymentMethod: string }) {
-    return {
-      code: 0,
-      message: '订阅成功',
-      data: {
-        orderId: 'order_' + Date.now(),
-        plan: body.planId,
-        paymentUrl: 'https://pay.mock.com/order_' + Date.now(),
-      },
-    };
+  // ============ 组合包 ============
+
+  @Get('bundles')
+  getBundles() {
+    return { code: 0, message: 'ok', data: this.svc.getBundles() };
   }
 
-  @Post('cancel')
-  async cancel(@Headers('authorization') auth: string) {
-    return { code: 0, message: '已取消自动续费', data: null };
+  // ============ 订阅管理 ============
+
+  @Get('subscription/my')
+  @UseGuards(JwtGuard)
+  getMySubscriptions(@CurrentUser('sub') userId: string) {
+    return { code: 0, message: 'ok', data: this.svc.getUserSubscriptions(userId) };
+  }
+
+  @Get('subscription/check/:agentId')
+  @UseGuards(JwtGuard)
+  checkAccess(@CurrentUser('sub') userId: string, @Param('agentId') agentId: string) {
+    return { code: 0, message: 'ok', data: this.svc.canUseAgent(userId, agentId) };
+  }
+
+  @Post('subscription/subscribe')
+  @UseGuards(JwtGuard)
+  subscribe(
+    @CurrentUser('sub') userId: string,
+    @Body() body: { agentId: string; billingCycle: string },
+  ) {
+    const data = this.svc.subscribe(userId, body.agentId, body.billingCycle);
+    return { code: 0, message: 'ok', data };
+  }
+
+  @Post('subscription/subscribe-bundle')
+  @UseGuards(JwtGuard)
+  subscribeBundle(
+    @CurrentUser('sub') userId: string,
+    @Body() body: { bundleId: string; billingCycle: string },
+  ) {
+    const data = this.svc.subscribeBundle(userId, body.bundleId, body.billingCycle);
+    return { code: 0, message: 'ok', data };
+  }
+
+  @Post('subscription/trial')
+  @UseGuards(JwtGuard)
+  startTrial(
+    @CurrentUser('sub') userId: string,
+    @Body() body: { agentId: string },
+  ) {
+    const data = this.svc.startTrial(userId, body.agentId);
+    return { code: 0, message: 'ok', data };
+  }
+
+  @Post('subscription/cancel/:id')
+  @UseGuards(JwtGuard)
+  cancelAutoRenew(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    this.svc.cancelAutoRenew(userId, id);
+    return { code: 0, message: 'ok', data: null };
+  }
+
+  @Post('subscription/unsubscribe/:id')
+  @UseGuards(JwtGuard)
+  cancelSubscription(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    this.svc.cancelSubscription(userId, id);
+    return { code: 0, message: 'ok', data: null };
+  }
+
+  // ============ 支付 ============
+
+  @Post('payment/create')
+  @UseGuards(JwtGuard)
+  createPaymentOrder(
+    @CurrentUser('sub') userId: string,
+    @Body() body: {
+      orderType: 'agent' | 'bundle'; referenceId: string;
+      billingCycle: string; amount: number; originalAmount: number; paymentMethod: string;
+    },
+  ) {
+    const data = this.svc.createPaymentOrder({ userId, ...body });
+    return { code: 0, message: 'ok', data };
+  }
+
+  @Post('payment/complete/:orderId')
+  @UseGuards(JwtGuard)
+  completePayment(@Param('orderId') orderId: string) {
+    const data = this.svc.completePayment(orderId);
+    return { code: 0, message: 'ok', data };
+  }
+
+  @Get('payment/orders')
+  @UseGuards(JwtGuard)
+  getMyOrders(
+    @CurrentUser('sub') userId: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const data = this.svc.getUserOrders(userId, Number(page) || 1, Number(pageSize) || 20);
+    return { code: 0, message: 'ok', data };
+  }
+
+  // ============ 用量 ============
+
+  @Get('usage/today/:agentId')
+  @UseGuards(JwtGuard)
+  getTodayUsage(@CurrentUser('sub') userId: string, @Param('agentId') agentId: string) {
+    const used = this.svc.getTodayUsage(userId, agentId);
+    const pricing = this.svc.getAgentPricing(agentId);
+    return {
+      code: 0, message: 'ok',
+      data: { used, quota: pricing?.dailyFreeQuota || 0, remaining: Math.max(0, (pricing?.dailyFreeQuota || 0) - used) },
+    };
   }
 }

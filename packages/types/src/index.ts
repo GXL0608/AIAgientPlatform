@@ -77,31 +77,92 @@ export interface User {
   role: 'user' | 'admin';
   currentStage: Stage;
   targetExam: ExamTarget;
-  subscription?: Subscription;
+  subscription?: AgentSubscription[];
   createdAt: string;
 }
 
 // ============================================================
-// 订阅
+// 订阅（按智能体订阅模式）
 // ============================================================
 
-export type SubscriptionTier =
-  | 'free'
-  | 'single_subject'   // 单科包
-  | 'zhongkao'          // 中考冲刺包
-  | 'gaokao'            // 高考冲刺包
-  | 'abroad'            // 留学英语包
-  | 'vip';              // 全科 VIP
+/** 智能体定价类型 */
+export type AgentPricingType = 'free' | 'paid';
 
-export interface Subscription {
+/** 订阅计费周期 */
+export type BillingCycle = 'monthly' | 'quarterly' | 'yearly';
+
+/** 订阅状态 */
+export type SubscriptionStatus = 'active' | 'trial' | 'expired' | 'cancelled';
+
+/** 支付方式 */
+export type PaymentMethod = 'wechat' | 'alipay' | 'apple_iap' | 'mock';
+
+/** 支付订单状态 */
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+
+/** 智能体定价信息（扩展 AgentConfig） */
+export interface AgentPricing {
+  agentId: string;
+  agentName: string;
+  pricingType: AgentPricingType;
+  monthlyPrice: number;     // 分
+  quarterlyPrice: number;   // 分
+  yearlyPrice: number;      // 分
+  trialDays: number;        // 免费试用天数
+  dailyFreeQuota: number;   // 未订阅用户每日免费对话次数
+}
+
+/** 用户对某个智能体的订阅 */
+export interface AgentSubscription {
   id: string;
   userId: string;
-  tier: SubscriptionTier;
-  subject?: Subject;       // 单科包时指定学科
+  agentId: string;
+  agentName?: string;
+  agentAvatar?: string;
+  billingCycle: BillingCycle;
   startDate: string;
   endDate: string;
   autoRenew: boolean;
-  platform: 'ios' | 'android' | 'web';
+  status: SubscriptionStatus;
+  trialEndDate?: string;
+  createdAt: string;
+}
+
+/** 组合包 */
+export interface SubscriptionBundle {
+  id: string;
+  name: string;
+  description: string;
+  monthlyPrice: number;     // 分
+  quarterlyPrice: number;
+  yearlyPrice: number;
+  agentIds: string[];
+  status: 'active' | 'inactive';
+  sortOrder: number;
+}
+
+/** 支付订单 */
+export interface PaymentOrder {
+  id: string;
+  userId: string;
+  orderType: 'agent' | 'bundle';
+  referenceId: string;      // 智能体ID 或 组合包ID
+  billingCycle: BillingCycle;
+  amount: number;           // 实付金额（分）
+  originalAmount: number;   // 原价（分）
+  currency: string;
+  paymentMethod?: PaymentMethod;
+  status: PaymentStatus;
+  createdAt: string;
+  paidAt?: string;
+}
+
+/** 每日用量记录 */
+export interface DailyUsage {
+  userId: string;
+  agentId: string;
+  date: string;             // YYYY-MM-DD
+  messageCount: number;
 }
 
 // ============================================================

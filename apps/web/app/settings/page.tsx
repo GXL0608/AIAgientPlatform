@@ -172,6 +172,29 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        {/* 订阅与订单 */}
+        <div className="settings-section">
+          <div className="settings-section-title">{t('sub.title')}</div>
+          <div className="settings-section-card">
+            <div className="settings-item bordered" style={{ cursor: 'pointer' }} onClick={() => router.push('/settings/subscriptions')}>
+              <div className="settings-item-info">
+                <div className="settings-item-label">{t('sub.title')}</div>
+              </div>
+              <div className="settings-item-control">
+                <span style={{ color: 'var(--text-tertiary)' }}>→</span>
+              </div>
+            </div>
+            <div className="settings-item" style={{ cursor: 'pointer' }} onClick={() => router.push('/settings/orders')}>
+              <div className="settings-item-info">
+                <div className="settings-item-label">{t('sub.orders')}</div>
+              </div>
+              <div className="settings-item-control">
+                <span style={{ color: 'var(--text-tertiary)' }}>→</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <button className="settings-logout-btn" onClick={handleLogout}>{t('common.logout')}</button>
       </div>
     </div>

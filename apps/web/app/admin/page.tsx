@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient, useAuth } from '../providers';
+import { useDialog } from '../components/Dialog';
 
 const STAGE_OPTIONS = [
   { label: '小学', value: 'primary' },
@@ -25,31 +26,10 @@ const SUBJECT_OPTIONS = [
   { label: '通用', value: 'general' },
 ];
 
-const EXAM_OPTIONS = [
-  { label: '无', value: 'none' },
-  { label: '中考', value: 'zhongkao' },
-  { label: '高考', value: 'gaokao' },
-  { label: '四级', value: 'cet4' },
-  { label: '六级', value: 'cet6' },
-  { label: '托福', value: 'toefl' },
-  { label: '雅思', value: 'ielts' },
-  { label: 'GRE', value: 'gre' },
-];
-
 const JUMP_OPTIONS = [
   { label: '新标签页打开', value: 'new_tab' },
   { label: '页面内嵌套', value: 'embedded' },
   { label: '直接跳转', value: 'redirect' },
-];
-
-const CAPABILITY_OPTIONS = [
-  { label: '对话教学', value: 'dialogue' },
-  { label: '做题', value: 'quiz' },
-  { label: '作文批改', value: 'essay_review' },
-  { label: '口语练习', value: 'oral_practice' },
-  { label: '听力训练', value: 'listening' },
-  { label: '公式推导', value: 'formula' },
-  { label: '实验模拟', value: 'experiment' },
 ];
 
 const ICON_OPTIONS = ['🤖', '🎒', '📚', '🎯', '🎓', '✈️', '📝', '🧪', '🔬', '📐', '🌍', '🎨', '🎵', '💻', '🧠', '📖'];
@@ -57,27 +37,26 @@ const ICON_OPTIONS = ['🤖', '🎒', '📚', '🎯', '🎓', '✈️', '📝', 
 const STAGE_MAP: Record<string, string> = {
   primary: '小学', junior_high: '初中', senior_high: '高中', college: '大学', abroad: '留学',
 };
-const JUMP_MAP: Record<string, string> = {
-  new_tab: '新标签页', embedded: '内嵌', redirect: '跳转',
-};
 
 interface Agent {
   id: string; name: string; avatar: string; stage: string; subject: string;
-  targetExam: string; capabilities: string[]; teachingStyle: string;
-  systemPrompt: string; isPublished: boolean; url: string; jumpMethod: string;
-  modelRouting: Record<string, string>;
+  teachingStyle: string; systemPrompt: string; isPublished: boolean;
+  url: string; jumpMethod: string;
+  pricingType?: string; monthlyPrice?: number; quarterlyPrice?: number;
+  yearlyPrice?: number; trialDays?: number; dailyFreeQuota?: number;
 }
 
 const EMPTY_FORM = {
   name: '', avatar: '🤖', stage: 'junior_high', subject: 'english',
-  targetExam: 'none', capabilities: ['dialogue'] as string[],
   teachingStyle: '', systemPrompt: '', url: '', jumpMethod: 'new_tab',
-  modelRouting: '{"dialogue":"claude-sonnet"}',
+  pricingType: 'free', monthlyPrice: '', quarterlyPrice: '', yearlyPrice: '',
+  trialDays: '0', dailyFreeQuota: '0',
 };
 
 export default function AdminPage() {
   const { user } = useAuth();
   const router = useRouter();
+  const { confirm } = useDialog();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -101,39 +80,36 @@ export default function AdminPage() {
     setEditId(a.id);
     setForm({
       name: a.name, avatar: a.avatar || '🤖', stage: a.stage, subject: a.subject,
-      targetExam: a.targetExam || 'none',
-      capabilities: a.capabilities || ['dialogue'],
       teachingStyle: a.teachingStyle, systemPrompt: a.systemPrompt,
       url: a.url || '', jumpMethod: a.jumpMethod || 'new_tab',
-      modelRouting: JSON.stringify(a.modelRouting || {}),
+      pricingType: a.pricingType || 'free',
+      monthlyPrice: a.monthlyPrice ? String(a.monthlyPrice / 100) : '',
+      quarterlyPrice: a.quarterlyPrice ? String(a.quarterlyPrice / 100) : '',
+      yearlyPrice: a.yearlyPrice ? String(a.yearlyPrice / 100) : '',
+      trialDays: String(a.trialDays || 0),
+      dailyFreeQuota: String(a.dailyFreeQuota || 0),
     });
     setShowModal(true);
   };
 
-  const toggleCapability = (cap: string) => {
-    setForm((f) => ({
-      ...f,
-      capabilities: f.capabilities.includes(cap)
-        ? f.capabilities.filter((c) => c !== cap)
-        : [...f.capabilities, cap],
-    }));
-  };
-
   const handleSave = async () => {
-    let routing = {};
-    try { routing = JSON.parse(form.modelRouting); } catch {}
-    const payload = { ...form, modelRouting: routing };
+    const payload: any = {
+      name: form.name, avatar: form.avatar, stage: form.stage, subject: form.subject,
+      teachingStyle: form.teachingStyle, systemPrompt: form.systemPrompt,
+      url: form.url, jumpMethod: form.jumpMethod,
+      pricingType: form.pricingType,
+      monthlyPrice: Math.round(Number(form.monthlyPrice || 0) * 100),
+      quarterlyPrice: Math.round(Number(form.quarterlyPrice || 0) * 100),
+      yearlyPrice: Math.round(Number(form.yearlyPrice || 0) * 100),
+      trialDays: Number(form.trialDays || 0),
+      dailyFreeQuota: Number(form.dailyFreeQuota || 0),
+    };
     try {
+      const headers: any = { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` };
       if (editId) {
-        await fetch(`http://localhost:3001/api/agents/${editId}`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-          body: JSON.stringify(payload),
-        });
+        await fetch(`http://localhost:3001/api/agents/${editId}`, { method: 'PUT', headers, body: JSON.stringify(payload) });
       } else {
-        await fetch('http://localhost:3001/api/agents', {
-          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-          body: JSON.stringify(payload),
-        });
+        await fetch('http://localhost:3001/api/agents', { method: 'POST', headers, body: JSON.stringify(payload) });
       }
       setShowModal(false);
       loadAgents();
@@ -149,7 +125,14 @@ export default function AdminPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('确定删除该智能体？')) return;
+    const ok = await confirm({
+      title: '删除智能体',
+      message: '确定删除该智能体？此操作不可撤销。',
+      confirmText: '删除',
+      cancelText: '取消',
+      type: 'danger',
+    });
+    if (!ok) return;
     await fetch(`http://localhost:3001/api/agents/${id}`, {
       method: 'DELETE', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
     });
@@ -171,14 +154,7 @@ export default function AdminPage() {
         <table className="admin-table">
           <thead>
             <tr>
-              <th>图标</th>
-              <th>名称</th>
-              <th>学段</th>
-              <th>学科</th>
-              <th>链接</th>
-              <th>跳转方式</th>
-              <th>状态</th>
-              <th>操作</th>
+              <th>图标</th><th>名称</th><th>学段</th><th>学科</th><th>定价</th><th>状态</th><th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -188,10 +164,11 @@ export default function AdminPage() {
                 <td style={{ fontWeight: 500 }}>{a.name}</td>
                 <td>{STAGE_MAP[a.stage] || a.stage}</td>
                 <td>{a.subject}</td>
-                <td style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {a.url ? <a href={a.url} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>{a.url}</a> : '-'}
+                <td>
+                  {a.pricingType === 'paid'
+                    ? <span style={{ color: 'var(--primary)', fontWeight: 500 }}>¥{((a.monthlyPrice || 0) / 100)}/月</span>
+                    : <span style={{ color: 'var(--text-tertiary)' }}>免费{a.dailyFreeQuota ? ` (${a.dailyFreeQuota}次/天)` : ''}</span>}
                 </td>
-                <td>{JUMP_MAP[a.jumpMethod] || a.jumpMethod}</td>
                 <td>
                   <span className={`admin-status ${a.isPublished ? 'published' : 'draft'}`}>
                     {a.isPublished ? '已发布' : '草稿'}
@@ -215,13 +192,13 @@ export default function AdminPage() {
           <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
             <h2>{editId ? '编辑智能体' : '创建智能体'}</h2>
 
-            {/* 图标选择 */}
+            {/* 基本信息 */}
             <div className="admin-modal-field">
               <label>图标</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span style={{ fontSize: 32, cursor: 'pointer', padding: '4px 8px', border: '1px solid var(--border)', borderRadius: 8 }}
                   onClick={() => setShowIconPicker(!showIconPicker)}>{form.avatar}</span>
-                <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>点击选择图标</span>
+                <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>点击选择</span>
               </div>
               {showIconPicker && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, padding: 8, background: 'var(--bg-input)', borderRadius: 8 }}>
@@ -255,38 +232,15 @@ export default function AdminPage() {
             </div>
 
             <div className="admin-modal-field">
-              <label>考试目标</label>
-              <select value={form.targetExam} onChange={(e) => setForm({ ...form, targetExam: e.target.value })}>
-                {EXAM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </div>
-
-            <div className="admin-modal-field">
-              <label>能力</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {CAPABILITY_OPTIONS.map((c) => (
-                  <button key={c.value} type="button"
-                    style={{ padding: '4px 12px', borderRadius: 16, fontSize: 12, border: '1px solid var(--border)', cursor: 'pointer',
-                      background: form.capabilities.includes(c.value) ? 'var(--primary)' : 'var(--bg-input)',
-                      color: form.capabilities.includes(c.value) ? '#fff' : 'var(--text-secondary)' }}
-                    onClick={() => toggleCapability(c.value)}>{c.label}</button>
-                ))}
-              </div>
-            </div>
-
-            <div className="admin-modal-field">
               <label>教学风格</label>
               <input value={form.teachingStyle} onChange={(e) => setForm({ ...form, teachingStyle: e.target.value })} placeholder="如：中考冲刺，重点突破" />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div className="admin-modal-field">
-                <label>链接地址</label>
+            <div className="admin-modal-field">
+              <label>外部链接 <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 400 }}>（留空则使用内置对话）</span></label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
                 <input value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://example.com/agent" />
-              </div>
-              <div className="admin-modal-field">
-                <label>跳转方式</label>
-                <select value={form.jumpMethod} onChange={(e) => setForm({ ...form, jumpMethod: e.target.value })}>
+                <select value={form.jumpMethod} onChange={(e) => setForm({ ...form, jumpMethod: e.target.value })} style={{ width: 130 }}>
                   {JUMP_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
@@ -297,10 +251,55 @@ export default function AdminPage() {
               <textarea value={form.systemPrompt} onChange={(e) => setForm({ ...form, systemPrompt: e.target.value })} placeholder="定义 AI 老师的角色和行为..." />
             </div>
 
-            <div className="admin-modal-field">
-              <label>模型路由 (JSON)</label>
-              <textarea value={form.modelRouting} onChange={(e) => setForm({ ...form, modelRouting: e.target.value })}
-                placeholder='{"dialogue":"claude-sonnet","essay_review":"claude-opus"}' style={{ minHeight: 50, fontFamily: 'monospace', fontSize: 12 }} />
+            {/* 定价设置 */}
+            <div style={{ border: '1px solid var(--border-color)', borderRadius: 8, padding: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10, color: 'var(--text-primary)' }}>定价设置</div>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 10 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                  <input type="radio" name="pricingType" value="free" checked={form.pricingType === 'free'}
+                    onChange={() => setForm({ ...form, pricingType: 'free' })} /> 免费
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                  <input type="radio" name="pricingType" value="paid" checked={form.pricingType === 'paid'}
+                    onChange={() => setForm({ ...form, pricingType: 'paid' })} /> 付费
+                </label>
+                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>每日免费次数</span>
+                  <input type="number" value={form.dailyFreeQuota} onChange={(e) => setForm({ ...form, dailyFreeQuota: e.target.value })}
+                    style={{ width: 60, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--border-color)', fontSize: 13, textAlign: 'center' }} />
+                </div>
+              </div>
+              {form.pricingType === 'paid' && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
+                  <div className="admin-modal-field">
+                    <label>月价 (元)</label>
+                    <input type="number" step="0.01" value={form.monthlyPrice} placeholder="19"
+                      onChange={(e) => {
+                        const m = e.target.value;
+                        const mNum = Number(m);
+                        setForm({ ...form, monthlyPrice: m,
+                          quarterlyPrice: mNum ? String(Math.round(mNum * 2.7 * 100) / 100) : '',
+                          yearlyPrice: mNum ? String(Math.round(mNum * 9.6 * 100) / 100) : '',
+                        });
+                      }} />
+                  </div>
+                  <div className="admin-modal-field">
+                    <label>季价 (元) <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>9折</span></label>
+                    <input type="number" step="0.01" value={form.quarterlyPrice} placeholder="51"
+                      onChange={(e) => setForm({ ...form, quarterlyPrice: e.target.value })} />
+                  </div>
+                  <div className="admin-modal-field">
+                    <label>年价 (元) <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>8折</span></label>
+                    <input type="number" step="0.01" value={form.yearlyPrice} placeholder="182"
+                      onChange={(e) => setForm({ ...form, yearlyPrice: e.target.value })} />
+                  </div>
+                  <div className="admin-modal-field">
+                    <label>试用天数</label>
+                    <input type="number" value={form.trialDays} placeholder="3"
+                      onChange={(e) => setForm({ ...form, trialDays: e.target.value })} />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="admin-modal-actions">

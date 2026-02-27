@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { useRouter, usePathname } from 'next/navigation';
-import { ApiClient, createAuthStore, createSettingsStore, createAgentsStore } from '@edu/core';
+import { ApiClient, createAuthStore, createSettingsStore, createAgentsStore, createSubscriptionStore } from '@edu/core';
 import type { UserSettings } from '@edu/types';
 
 // 单例
@@ -11,11 +11,13 @@ export const apiClient = new ApiClient('http://localhost:3001');
 export const authStore = createAuthStore();
 export const settingsStore = createSettingsStore();
 export const agentsStore = createAgentsStore();
+export const subscriptionStore = createSubscriptionStore();
 
 // React hooks
 export function useAuth() { return useStore(authStore); }
 export function useSettings() { return useStore(settingsStore); }
 export function useAgents() { return useStore(agentsStore); }
+export function useSubscription() { return useStore(subscriptionStore); }
 
 function applyTheme(settings: UserSettings) {
   const root = document.documentElement;

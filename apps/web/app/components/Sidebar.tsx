@@ -58,14 +58,20 @@ export default function Sidebar() {
             {!collapsed && <span>{t('sidebar.home')}</span>}
           </div>
         </Link>
+        <Link href="/agents/mine">
+          <div className={`sidebar-item ${pathname === '/agents/mine' ? 'active' : ''}`} title={t('sidebar.myAgents')}>
+            <span className="sidebar-item-icon">⭐</span>
+            {!collapsed && <span>{t('sidebar.myAgents')}</span>}
+          </div>
+        </Link>
         <Link href="/agents">
-          <div className={`sidebar-item ${pathname.startsWith('/agents') ? 'active' : ''}`} title={t('sidebar.agents')}>
+          <div className={`sidebar-item ${pathname === '/agents' ? 'active' : ''}`} title={t('sidebar.agentStore')}>
             <span className="sidebar-item-icon">🤖</span>
-            {!collapsed && <span>{t('sidebar.agents')}</span>}
+            {!collapsed && <span>{t('sidebar.agentStore')}</span>}
           </div>
         </Link>
         <Link href="/settings">
-          <div className={`sidebar-item ${pathname === '/settings' ? 'active' : ''}`} title={t('sidebar.settings')}>
+          <div className={`sidebar-item ${pathname.startsWith('/settings') ? 'active' : ''}`} title={t('sidebar.settings')}>
             <span className="sidebar-item-icon">⚙️</span>
             {!collapsed && <span>{t('sidebar.settings')}</span>}
           </div>

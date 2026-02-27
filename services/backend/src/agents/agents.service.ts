@@ -28,8 +28,8 @@ export class AgentsService {
     const d = this.db.getDb();
     const id = config.id || 'agent_' + uuid().slice(0, 8);
     d.prepare(
-      `INSERT INTO agents (id, name, avatar, stage, subject, target_exam, capabilities, system_prompt, teaching_style, model_routing, url, jump_method, is_published)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO agents (id, name, avatar, stage, subject, target_exam, capabilities, system_prompt, teaching_style, model_routing, url, jump_method, is_published, pricing_type, monthly_price, quarterly_price, yearly_price, trial_days, daily_free_quota)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id, config.name || '新AI老师', config.avatar || '', config.stage || 'junior_high',
       config.subject || 'english', config.targetExam || 'none',
@@ -37,6 +37,9 @@ export class AgentsService {
       config.systemPrompt || '', config.teachingStyle || '',
       JSON.stringify(config.modelRouting || { dialogue: 'claude-sonnet' }),
       config.url || '', config.jumpMethod || 'new_tab', 0,
+      config.pricingType || 'free', config.monthlyPrice || 0,
+      config.quarterlyPrice || 0, config.yearlyPrice || 0,
+      config.trialDays || 0, config.dailyFreeQuota || 0,
     );
     return this.findById(id);
   }
@@ -51,6 +54,9 @@ export class AgentsService {
       name: 'name', avatar: 'avatar', stage: 'stage', subject: 'subject',
       targetExam: 'target_exam', systemPrompt: 'system_prompt',
       teachingStyle: 'teaching_style', url: 'url', jumpMethod: 'jump_method',
+      pricingType: 'pricing_type', monthlyPrice: 'monthly_price',
+      quarterlyPrice: 'quarterly_price', yearlyPrice: 'yearly_price',
+      trialDays: 'trial_days', dailyFreeQuota: 'daily_free_quota',
     };
     for (const [key, col] of Object.entries(fieldMap)) {
       if (updates[key] !== undefined) { sets.push(`${col} = ?`); vals.push(updates[key]); }
@@ -119,6 +125,12 @@ export class AgentsService {
       modelRouting: JSON.parse(row.model_routing || '{}'),
       url: row.url || '', jumpMethod: row.jump_method || 'new_tab',
       isPublished: !!row.is_published, createdAt: row.created_at,
+      pricingType: row.pricing_type || 'free',
+      monthlyPrice: row.monthly_price || 0,
+      quarterlyPrice: row.quarterly_price || 0,
+      yearlyPrice: row.yearly_price || 0,
+      trialDays: row.trial_days || 0,
+      dailyFreeQuota: row.daily_free_quota || 0,
     };
   }
 }

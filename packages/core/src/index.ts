@@ -1,5 +1,10 @@
 import type {
   AgentConfig,
+  AgentPricing,
+  AgentSubscription,
+  SubscriptionBundle,
+  PaymentOrder,
+  PaginatedResponse,
   User,
   Conversation,
   Message,
@@ -16,6 +21,8 @@ export { createSettingsStore } from './stores/settings.store';
 export type { SettingsState } from './stores/settings.store';
 export { createAgentsStore } from './stores/agents.store';
 export type { AgentsState } from './stores/agents.store';
+export { createSubscriptionStore } from './stores/subscription.store';
+export type { SubscriptionState } from './stores/subscription.store';
 
 /** API 客户端 */
 export class ApiClient {
@@ -120,6 +127,78 @@ export class ApiClient {
 
   async getSubscribedAgents() {
     return this.request<AgentConfig[]>('/api/agents/subscribed');
+  }
+
+  // ---- 订阅 ----
+  async getAgentPricing(agentId: string) {
+    return this.request<AgentPricing>(`/api/agents/${agentId}/pricing`);
+  }
+
+  async updateAgentPricing(agentId: string, pricing: Partial<AgentPricing>) {
+    return this.request<null>(`/api/agents/${agentId}/pricing`, {
+      method: 'PUT', body: JSON.stringify(pricing),
+    });
+  }
+
+  async getBundles() {
+    return this.request<SubscriptionBundle[]>('/api/bundles');
+  }
+
+  async getMySubscriptions() {
+    return this.request<AgentSubscription[]>('/api/subscription/my');
+  }
+
+  async checkAgentAccess(agentId: string) {
+    return this.request<{ allowed: boolean; reason?: string; remaining?: number }>(`/api/subscription/check/${agentId}`);
+  }
+
+  async subscribePaid(agentId: string, billingCycle: string) {
+    return this.request<{ subscriptionId: string; endDate: string }>('/api/subscription/subscribe', {
+      method: 'POST', body: JSON.stringify({ agentId, billingCycle }),
+    });
+  }
+
+  async subscribeBundle(bundleId: string, billingCycle: string) {
+    return this.request<{ bundleId: string; subscriptions: any[] }>('/api/subscription/subscribe-bundle', {
+      method: 'POST', body: JSON.stringify({ bundleId, billingCycle }),
+    });
+  }
+
+  async startTrial(agentId: string) {
+    return this.request<{ subscriptionId: string; trialEndDate: string }>('/api/subscription/trial', {
+      method: 'POST', body: JSON.stringify({ agentId }),
+    });
+  }
+
+  async cancelAutoRenew(subscriptionId: string) {
+    return this.request<null>(`/api/subscription/cancel/${subscriptionId}`, { method: 'POST' });
+  }
+
+  async cancelSubscription(subscriptionId: string) {
+    return this.request<null>(`/api/subscription/unsubscribe/${subscriptionId}`, { method: 'POST' });
+  }
+
+  // ---- 支付 ----
+  async createPaymentOrder(params: {
+    orderType: 'agent' | 'bundle'; referenceId: string;
+    billingCycle: string; amount: number; originalAmount: number; paymentMethod: string;
+  }) {
+    return this.request<{ orderId: string; expireAt: string }>('/api/payment/create', {
+      method: 'POST', body: JSON.stringify(params),
+    });
+  }
+
+  async completePayment(orderId: string) {
+    return this.request<any>(`/api/payment/complete/${orderId}`, { method: 'POST' });
+  }
+
+  async getMyOrders(page = 1, pageSize = 20) {
+    return this.request<PaginatedResponse<PaymentOrder>>(`/api/payment/orders?page=${page}&pageSize=${pageSize}`);
+  }
+
+  // ---- 用量 ----
+  async getTodayUsage(agentId: string) {
+    return this.request<{ used: number; quota: number; remaining: number }>(`/api/usage/today/${agentId}`);
   }
 
   // ---- 对话 ----
