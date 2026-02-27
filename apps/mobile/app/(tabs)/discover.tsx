@@ -5,10 +5,8 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiClient, useAgents, agentsStore } from '../providers';
+import PricingModal from '../../components/PricingModal';
 
-const STAGE_MAP: Record<string, string> = {
-  primary: '小学', junior_high: '初中', senior_high: '高中', college: '大学', abroad: '留学',
-};
 const ICON_MAP: Record<string, { icon: string; color: string }> = {
   'primary-english': { icon: '🎒', color: '#10B981' },
   'junior-english': { icon: '📚', color: '#4F46E5' },
@@ -17,9 +15,20 @@ const ICON_MAP: Record<string, { icon: string; color: string }> = {
   'toefl-english': { icon: '✈️', color: '#EC4899' },
 };
 
+const STAGE_TABS: { key: string; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'primary', label: '小学' },
+  { key: 'junior_high', label: '初中' },
+  { key: 'senior_high', label: '高中' },
+  { key: 'college', label: '大学' },
+  { key: 'abroad', label: '留学' },
+];
+
 export default function DiscoverScreen() {
   const [search, setSearch] = useState('');
+  const [activeStage, setActiveStage] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [pricingData, setPricingData] = useState<any>(null);
   const { agents, subscribedIds } = useAgents();
   const router = useRouter();
 
@@ -38,14 +47,23 @@ export default function DiscoverScreen() {
       agentsStore.getState().removeSubscription(agentId);
       await apiClient.unsubscribeAgent(agentId).catch(() => {});
     } else {
+      try {
+        const pricing = await apiClient.getAgentPricing(agentId);
+        if (pricing && pricing.pricingType === 'paid') {
+          setPricingData(pricing);
+          return;
+        }
+      } catch {}
       agentsStore.getState().addSubscription(agentId);
       await apiClient.subscribeAgent(agentId).catch(() => {});
     }
   };
 
-  const filtered = agents.filter((a) =>
-    !search || a.name.includes(search) || a.teachingStyle.includes(search),
-  );
+  const filtered = agents.filter((a) => {
+    if (activeStage !== 'all' && a.stage !== activeStage) return false;
+    if (search && !a.name.includes(search) && !a.teachingStyle.includes(search)) return false;
+    return true;
+  });
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>
@@ -57,6 +75,17 @@ export default function DiscoverScreen() {
         <Text style={s.searchIcon}>🔍</Text>
         <TextInput style={s.searchInput} placeholder="搜索智能体..." placeholderTextColor="#AEAEB2" value={search} onChangeText={setSearch} />
       </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.stageTabs} contentContainerStyle={s.stageTabsContent}>
+        {STAGE_TABS.map((tab) => (
+          <TouchableOpacity
+            key={tab.key}
+            style={[s.stageTab, activeStage === tab.key && s.stageTabActive]}
+            onPress={() => setActiveStage(tab.key)}
+          >
+            <Text style={[s.stageTabText, activeStage === tab.key && s.stageTabTextActive]}>{tab.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
       {loading ? (
         <View style={s.empty}><Text style={s.emptyText}>加载中...</Text></View>
       ) : (
@@ -86,6 +115,15 @@ export default function DiscoverScreen() {
           })}
         </ScrollView>
       )}
+      <PricingModal
+        pricing={pricingData}
+        visible={!!pricingData}
+        onClose={() => setPricingData(null)}
+        onSuccess={() => {
+          if (pricingData) agentsStore.getState().addSubscription(pricingData.agentId);
+          setPricingData(null);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -102,6 +140,15 @@ const s = StyleSheet.create({
   },
   searchIcon: { fontSize: 14, marginRight: 8 },
   searchInput: { flex: 1, fontSize: 14, color: '#1D1D1F' },
+  stageTabs: { maxHeight: 40, marginHorizontal: 12, marginTop: 12 },
+  stageTabsContent: { gap: 8, paddingHorizontal: 4 },
+  stageTab: {
+    paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16,
+    backgroundColor: '#FFF', borderWidth: 1, borderColor: '#E8E8ED',
+  },
+  stageTabActive: { backgroundColor: '#4F46E5', borderColor: '#4F46E5' },
+  stageTabText: { fontSize: 13, color: '#86868B', fontWeight: '500' },
+  stageTabTextActive: { color: '#FFF' },
   grid: { padding: 12, paddingTop: 16 },
   card: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', borderRadius: 14,

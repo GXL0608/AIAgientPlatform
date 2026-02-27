@@ -1,11 +1,26 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity, Switch, Alert,
+  View, Text, ScrollView, StyleSheet, TouchableOpacity, Switch, Alert, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiClient, useAuth, useSettings, authStore, settingsStore } from '../providers';
+
+const THEME_OPTIONS = [
+  { label: '跟随系统', value: 'system' },
+  { label: '浅色', value: 'light' },
+  { label: '深色', value: 'dark' },
+];
+const FONT_OPTIONS = [
+  { label: '小', value: 'small' },
+  { label: '中', value: 'medium' },
+  { label: '大', value: 'large' },
+];
+const LANG_OPTIONS = [
+  { label: '简体中文', value: 'zh-CN' },
+  { label: 'English', value: 'en' },
+];
 
 const SETTING_SECTIONS = [
   {
@@ -45,16 +60,40 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { settings } = useSettings();
+  const [editingNickname, setEditingNickname] = useState(false);
+  const [nickname, setNickname] = useState(user?.nickname || '');
+  const [savingNickname, setSavingNickname] = useState(false);
+
+  const persistSetting = (key: string, value: any) => {
+    settingsStore.getState().updateSetting(key as any, value);
+    const updated = { ...settingsStore.getState().settings };
+    AsyncStorage.setItem('settings', JSON.stringify(updated));
+    apiClient.updateSettings({ [key]: value }).catch(() => {});
+  };
 
   const handleToggle = (key: string) => {
-    const newVal = !(settings as any)[key];
-    settingsStore.getState().updateSetting(key as any, newVal);
-    apiClient.updateSettings({ [key]: newVal }).catch(() => {});
+    persistSetting(key, !(settings as any)[key]);
   };
 
   const handleAction = (key: string) => {
     if (key === 'clearHistory') Alert.alert('提示', '对话记录已清除');
     else if (key === 'clearCache') Alert.alert('提示', '缓存已清除');
+  };
+
+  const handleSaveNickname = async () => {
+    if (!nickname.trim() || nickname === user?.nickname) {
+      setEditingNickname(false);
+      return;
+    }
+    setSavingNickname(true);
+    try {
+      const updated = await apiClient.updateProfile({ nickname: nickname.trim() });
+      const token = await AsyncStorage.getItem('token');
+      authStore.getState().setAuth(token || '', updated);
+      await AsyncStorage.setItem('user', JSON.stringify(updated));
+    } catch {}
+    setSavingNickname(false);
+    setEditingNickname(false);
   };
 
   const handleLogout = async () => {
@@ -64,24 +103,98 @@ export default function ProfileScreen() {
     router.replace('/login');
   };
 
+  const renderSelect = (label: string, options: { label: string; value: string }[], settingKey: string) => {
+    const current = (settings as any)[settingKey] || options[0].value;
+    return (
+      <View style={st.selectRow}>
+        <Text style={st.settingLabel}>{label}</Text>
+        <View style={st.selectOptions}>
+          {options.map((opt) => (
+            <TouchableOpacity
+              key={opt.value}
+              style={[st.selectChip, current === opt.value && st.selectChipActive]}
+              onPress={() => persistSetting(settingKey, opt.value)}
+            >
+              <Text style={[st.selectChipText, current === opt.value && st.selectChipTextActive]}>{opt.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={st.container} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false}>
+        {/* 用户信息 + 昵称编辑 */}
         <View style={st.userSection}>
           <View style={st.avatar}>
             <Text style={st.avatarText}>{user?.nickname?.[0] || 'U'}</Text>
           </View>
           <View style={st.userInfo}>
-            <Text style={st.userName}>{user?.nickname || '用户'}</Text>
+            {editingNickname ? (
+              <View style={st.nicknameEditRow}>
+                <TextInput
+                  style={st.nicknameInput}
+                  value={nickname}
+                  onChangeText={setNickname}
+                  maxLength={20}
+                  autoFocus
+                />
+                <TouchableOpacity onPress={handleSaveNickname} disabled={savingNickname}>
+                  <Text style={st.nicknameSave}>{savingNickname ? '...' : '保存'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => { setEditingNickname(false); setNickname(user?.nickname || ''); }}>
+                  <Text style={st.nicknameCancel}>取消</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity onPress={() => setEditingNickname(true)} style={st.nicknameRow}>
+                <Text style={st.userName}>{user?.nickname || '用户'}</Text>
+                <Text style={st.editIcon}>✏️</Text>
+              </TouchableOpacity>
+            )}
             <View style={st.planBadge}>
               <Text style={st.planText}>免费版</Text>
             </View>
           </View>
-          <TouchableOpacity style={st.upgradeBtn}>
-            <Text style={st.upgradeBtnText}>升级</Text>
-          </TouchableOpacity>
         </View>
 
+        {/* 外观设置 */}
+        <View style={st.section}>
+          <Text style={st.sectionTitle}>外观</Text>
+          <View style={st.sectionCard}>
+            {renderSelect('主题', THEME_OPTIONS, 'theme')}
+            <View style={st.settingItemBorder} />
+            {renderSelect('字体大小', FONT_OPTIONS, 'fontSize')}
+            <View style={st.settingItemBorder} />
+            {renderSelect('语言', LANG_OPTIONS, 'language')}
+          </View>
+        </View>
+
+        {/* 订阅与订单 */}
+        <View style={st.section}>
+          <Text style={st.sectionTitle}>订阅与订单</Text>
+          <View style={st.sectionCard}>
+            <TouchableOpacity style={st.settingItem} onPress={() => router.push('/subscriptions' as any)}>
+              <View style={st.settingInfo}>
+                <Text style={st.settingLabel}>我的订阅</Text>
+                <Text style={st.settingDesc}>查看和管理订阅</Text>
+              </View>
+              <Text style={st.arrow}>›</Text>
+            </TouchableOpacity>
+            <View style={st.settingItemBorder} />
+            <TouchableOpacity style={st.settingItem} onPress={() => router.push('/orders' as any)}>
+              <View style={st.settingInfo}>
+                <Text style={st.settingLabel}>订单记录</Text>
+                <Text style={st.settingDesc}>查看支付历史</Text>
+              </View>
+              <Text style={st.arrow}>›</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* 功能/通知/数据/关于 */}
         {SETTING_SECTIONS.map((section) => (
           <View key={section.title} style={st.section}>
             <Text style={st.sectionTitle}>{section.title}</Text>
@@ -89,7 +202,7 @@ export default function ProfileScreen() {
               {section.items.map((item, i) => (
                 <TouchableOpacity
                   key={item.key}
-                  style={[st.settingItem, i < section.items.length - 1 && st.settingItemBorder]}
+                  style={[st.settingItem, i < section.items.length - 1 && st.settingItemBorderWrap]}
                   activeOpacity={item.type === 'toggle' ? 1 : 0.7}
                   onPress={() => item.type === 'action' && handleAction(item.key)}
                 >
@@ -129,19 +242,36 @@ const st = StyleSheet.create({
   avatarText: { color: '#FFF', fontSize: 22, fontWeight: '600' },
   userInfo: { flex: 1, marginLeft: 14 },
   userName: { fontSize: 20, fontWeight: '700', color: '#1D1D1F' },
+  nicknameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  editIcon: { fontSize: 14 },
+  nicknameEditRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nicknameInput: {
+    flex: 1, fontSize: 16, color: '#1D1D1F', borderBottomWidth: 1,
+    borderBottomColor: '#4F46E5', paddingVertical: 2,
+  },
+  nicknameSave: { fontSize: 14, color: '#4F46E5', fontWeight: '600' },
+  nicknameCancel: { fontSize: 14, color: '#86868B' },
   planBadge: { alignSelf: 'flex-start', marginTop: 4, backgroundColor: '#F2F2F7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
   planText: { fontSize: 12, color: '#86868B' },
-  upgradeBtn: { backgroundColor: '#4F46E5', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 },
-  upgradeBtnText: { color: '#FFF', fontSize: 13, fontWeight: '600' },
   section: { marginTop: 20, paddingHorizontal: 16 },
   sectionTitle: { fontSize: 13, fontWeight: '600', color: '#86868B', marginBottom: 8, paddingLeft: 4 },
   sectionCard: { backgroundColor: '#FFF', borderRadius: 14, borderWidth: 1, borderColor: '#F2F2F7', overflow: 'hidden' },
   settingItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 },
-  settingItemBorder: { borderBottomWidth: 1, borderBottomColor: '#F2F2F7' },
+  settingItemBorder: { height: 1, backgroundColor: '#F2F2F7', marginHorizontal: 16 },
+  settingItemBorderWrap: { borderBottomWidth: 1, borderBottomColor: '#F2F2F7' },
   settingInfo: { flex: 1 },
   settingLabel: { fontSize: 15, fontWeight: '500', color: '#1D1D1F' },
   settingDesc: { fontSize: 12, color: '#AEAEB2', marginTop: 1 },
   arrow: { fontSize: 22, color: '#D1D5DB' },
+  selectRow: { paddingHorizontal: 16, paddingVertical: 12 },
+  selectOptions: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  selectChip: {
+    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14,
+    backgroundColor: '#F2F2F7',
+  },
+  selectChipActive: { backgroundColor: '#4F46E5' },
+  selectChipText: { fontSize: 13, color: '#86868B' },
+  selectChipTextActive: { color: '#FFF' },
   logoutBtn: { marginTop: 24, marginHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: '#EF4444', paddingVertical: 14, alignItems: 'center' },
   logoutText: { fontSize: 15, fontWeight: '500', color: '#EF4444' },
 });

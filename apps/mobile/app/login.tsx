@@ -8,10 +8,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiClient, authStore, settingsStore } from './providers';
 
+type LoginMethod = 'phone' | 'password';
+
 export default function LoginScreen() {
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [loginMethod, setLoginMethod] = useState<LoginMethod>('password');
+  // phone login
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  // password login
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  // common
   const [nickname, setNickname] = useState('');
   const [countdown, setCountdown] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -31,13 +39,24 @@ export default function LoginScreen() {
     codeRef.current?.focus();
   };
 
+  const canSubmit = loginMethod === 'phone'
+    ? phone.trim() && code.trim() && !loading
+    : username.trim() && password.trim() && !loading;
+
   const handleSubmit = async () => {
-    if (!phone.trim() || !code.trim() || loading) return;
+    if (!canSubmit) return;
     setLoading(true);
     try {
-      const result = mode === 'login'
-        ? await apiClient.loginByPhone(phone, code)
-        : await apiClient.register(phone, code, nickname || undefined);
+      let result;
+      if (loginMethod === 'phone') {
+        result = mode === 'login'
+          ? await apiClient.loginByPhone(phone, code)
+          : await apiClient.register(phone, code, nickname || undefined);
+      } else {
+        result = mode === 'login'
+          ? await apiClient.loginByPassword(username, password)
+          : await apiClient.registerByPassword(username, password, nickname || undefined);
+      }
       await AsyncStorage.setItem('token', result.token);
       await AsyncStorage.setItem('user', JSON.stringify(result.user));
       await AsyncStorage.setItem('settings', JSON.stringify(result.settings));
@@ -70,49 +89,97 @@ export default function LoginScreen() {
             </Text>
           </View>
 
-          {/* 手机号 */}
-          <View style={s.field}>
-            <Text style={s.label}>手机号</Text>
-            <TextInput
-              style={s.input}
-              placeholder="请输入手机号"
-              placeholderTextColor="#AEAEB2"
-              keyboardType="phone-pad"
-              maxLength={11}
-              value={phone}
-              onChangeText={setPhone}
-              returnKeyType="next"
-              onSubmitEditing={() => codeRef.current?.focus()}
-            />
+          {/* 登录方式切换 */}
+          <View style={s.methodTabs}>
+            <TouchableOpacity
+              style={[s.methodTab, loginMethod === 'password' && s.methodTabActive]}
+              onPress={() => setLoginMethod('password')}
+            >
+              <Text style={[s.methodTabText, loginMethod === 'password' && s.methodTabTextActive]}>账号密码</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[s.methodTab, loginMethod === 'phone' && s.methodTabActive]}
+              onPress={() => setLoginMethod('phone')}
+            >
+              <Text style={[s.methodTabText, loginMethod === 'phone' && s.methodTabTextActive]}>短信验证码</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* 验证码 */}
-          <View style={s.field}>
-            <Text style={s.label}>验证码</Text>
-            <View style={s.codeRow}>
-              <TextInput
-                ref={codeRef}
-                style={[s.input, s.codeInput]}
-                placeholder="请输入验证码"
-                placeholderTextColor="#AEAEB2"
-                keyboardType="number-pad"
-                maxLength={6}
-                value={code}
-                onChangeText={setCode}
-              />
-              <TouchableOpacity
-                style={[s.codeBtn, (!phone.trim() || countdown > 0) && s.codeBtnDisabled]}
-                onPress={sendCode}
-                disabled={!phone.trim() || countdown > 0}
-              >
-                <Text style={s.codeBtnText}>
-                  {countdown > 0 ? `${countdown}s` : '获取验证码'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          {loginMethod === 'password' ? (
+            <>
+              <View style={s.field}>
+                <Text style={s.label}>用户名</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="请输入用户名"
+                  placeholderTextColor="#AEAEB2"
+                  maxLength={32}
+                  value={username}
+                  onChangeText={setUsername}
+                  autoCapitalize="none"
+                  returnKeyType="next"
+                />
+              </View>
+              <View style={s.field}>
+                <Text style={s.label}>密码</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="请输入密码"
+                  placeholderTextColor="#AEAEB2"
+                  maxLength={64}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  returnKeyType="done"
+                  onSubmitEditing={handleSubmit}
+                />
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={s.field}>
+                <Text style={s.label}>手机号</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="请输入手机号"
+                  placeholderTextColor="#AEAEB2"
+                  keyboardType="phone-pad"
+                  maxLength={11}
+                  value={phone}
+                  onChangeText={setPhone}
+                  returnKeyType="next"
+                  onSubmitEditing={() => codeRef.current?.focus()}
+                />
+              </View>
+              <View style={s.field}>
+                <Text style={s.label}>验证码</Text>
+                <View style={s.codeRow}>
+                  <TextInput
+                    ref={codeRef}
+                    style={[s.input, s.codeInput]}
+                    placeholder="测试码：123456"
+                    placeholderTextColor="#AEAEB2"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={code}
+                    onChangeText={setCode}
+                    returnKeyType="done"
+                    onSubmitEditing={handleSubmit}
+                  />
+                  <TouchableOpacity
+                    style={[s.codeBtn, (!phone.trim() || countdown > 0) && s.codeBtnDisabled]}
+                    onPress={sendCode}
+                    disabled={!phone.trim() || countdown > 0}
+                  >
+                    <Text style={s.codeBtnText}>
+                      {countdown > 0 ? `${countdown}s` : '获取验证码'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </>
+          )}
 
-          {/* 昵称（注册） */}
           {mode === 'register' && (
             <View style={s.field}>
               <Text style={s.label}>昵称</Text>
@@ -128,9 +195,9 @@ export default function LoginScreen() {
           )}
 
           <TouchableOpacity
-            style={[s.submitBtn, (!phone.trim() || !code.trim() || loading) && s.submitBtnDisabled]}
+            style={[s.submitBtn, !canSubmit && s.submitBtnDisabled]}
             onPress={handleSubmit}
-            disabled={!phone.trim() || !code.trim() || loading}
+            disabled={!canSubmit}
           >
             <Text style={s.submitBtnText}>
               {loading ? '请稍候...' : mode === 'login' ? '登录' : '注册'}
@@ -170,7 +237,17 @@ const s = StyleSheet.create({
   flex: { flex: 1 },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
 
-  header: { alignItems: 'center', marginBottom: 32 },
+  header: { alignItems: 'center', marginBottom: 24 },
+  methodTabs: {
+    flexDirection: 'row', backgroundColor: '#F2F2F7', borderRadius: 8,
+    padding: 3, marginBottom: 20,
+  },
+  methodTab: {
+    flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 6,
+  },
+  methodTabActive: { backgroundColor: '#FFF' },
+  methodTabText: { fontSize: 13, fontWeight: '500', color: '#86868B' },
+  methodTabTextActive: { color: '#1D1D1F' },
   logo: { fontSize: 48, marginBottom: 8 },
   title: { fontSize: 24, fontWeight: '700', color: '#1D1D1F' },
   subtitle: { fontSize: 14, color: '#86868B', marginTop: 4 },
