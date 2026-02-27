@@ -18,6 +18,7 @@ export class DatabaseService implements OnModuleInit {
     this.migrate();
     this.seedAgents();
     this.seedAdmin();
+    this.seedSystemConfig();
   }
 
   getDb(): Database.Database {
@@ -112,6 +113,11 @@ export class DatabaseService implements OnModuleInit {
     if (!userCols.includes('password')) this.db.exec("ALTER TABLE users ADD COLUMN password TEXT");
     if (!userCols.includes('role')) this.db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
 
+    if (!userCols.includes('wechat_openid')) {
+      this.db.exec("ALTER TABLE users ADD COLUMN wechat_openid TEXT");
+      this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_wechat_openid ON users(wechat_openid)");
+    }
+
     const agentCols = this.db.prepare("PRAGMA table_info(agents)").all().map((c: any) => c.name);
     if (!agentCols.includes('url')) this.db.exec("ALTER TABLE agents ADD COLUMN url TEXT DEFAULT ''");
     if (!agentCols.includes('jump_method')) this.db.exec("ALTER TABLE agents ADD COLUMN jump_method TEXT DEFAULT 'new_tab'");
@@ -122,6 +128,13 @@ export class DatabaseService implements OnModuleInit {
     if (!agentCols.includes('yearly_price')) this.db.exec("ALTER TABLE agents ADD COLUMN yearly_price INTEGER DEFAULT 0");
     if (!agentCols.includes('trial_days')) this.db.exec("ALTER TABLE agents ADD COLUMN trial_days INTEGER DEFAULT 0");
     if (!agentCols.includes('daily_free_quota')) this.db.exec("ALTER TABLE agents ADD COLUMN daily_free_quota INTEGER DEFAULT 0");
+    // 智能体扩展配置字段
+    if (!agentCols.includes('description')) this.db.exec("ALTER TABLE agents ADD COLUMN description TEXT DEFAULT ''");
+    if (!agentCols.includes('welcome_message')) this.db.exec("ALTER TABLE agents ADD COLUMN welcome_message TEXT DEFAULT ''");
+    if (!agentCols.includes('temperature')) this.db.exec("ALTER TABLE agents ADD COLUMN temperature REAL DEFAULT 0.7");
+    if (!agentCols.includes('max_tokens')) this.db.exec("ALTER TABLE agents ADD COLUMN max_tokens INTEGER DEFAULT 2048");
+    if (!agentCols.includes('max_history')) this.db.exec("ALTER TABLE agents ADD COLUMN max_history INTEGER DEFAULT 20");
+    if (!agentCols.includes('sort_order')) this.db.exec("ALTER TABLE agents ADD COLUMN sort_order INTEGER DEFAULT 0");
 
     // 智能体订阅扩展字段
     const subCols = this.db.prepare("PRAGMA table_info(agent_subscriptions)").all().map((c: any) => c.name);
@@ -173,6 +186,12 @@ export class DatabaseService implements OnModuleInit {
 
       CREATE INDEX IF NOT EXISTS idx_payment_orders_user ON payment_orders(user_id, created_at);
       CREATE INDEX IF NOT EXISTS idx_daily_usage_lookup ON daily_usage(user_id, agent_id, date);
+
+      CREATE TABLE IF NOT EXISTS system_config (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
     `);
   }
 
@@ -242,6 +261,70 @@ export class DatabaseService implements OnModuleInit {
           JSON.stringify(a.modelRouting),
         );
       }
+    });
+    tx();
+  }
+
+  private seedSystemConfig() {
+    const d = this.db;
+    const count = (d.prepare('SELECT COUNT(*) as c FROM system_config').get() as any).c;
+    if (count > 0) return;
+
+    const insert = d.prepare('INSERT INTO system_config (key, value) VALUES (?, ?)');
+    const tx = d.transaction(() => {
+      insert.run('stages', JSON.stringify([
+        { label: '小学', value: 'primary' },
+        { label: '初中', value: 'junior_high' },
+        { label: '高中', value: 'senior_high' },
+        { label: '大学', value: 'college' },
+        { label: '留学', value: 'abroad' },
+      ]));
+      insert.run('subjects', JSON.stringify([
+        { label: '英语', value: 'english' },
+        { label: '数学', value: 'math' },
+        { label: '语文', value: 'chinese' },
+        { label: '物理', value: 'physics' },
+        { label: '化学', value: 'chemistry' },
+        { label: '生物', value: 'biology' },
+        { label: '历史', value: 'history' },
+        { label: '地理', value: 'geography' },
+        { label: '政治', value: 'politics' },
+        { label: '通用', value: 'general' },
+      ]));
+      insert.run('exams', JSON.stringify([
+        { label: '无', value: 'none' },
+        { label: '中考', value: 'zhongkao' },
+        { label: '高考', value: 'gaokao' },
+        { label: '四级', value: 'cet4' },
+        { label: '六级', value: 'cet6' },
+        { label: '托福', value: 'toefl' },
+        { label: '雅思', value: 'ielts' },
+        { label: 'GRE', value: 'gre' },
+      ]));
+      insert.run('capabilities', JSON.stringify([
+        { label: '对话教学', value: 'dialogue' },
+        { label: '做题', value: 'quiz' },
+        { label: '作文批改', value: 'essay_review' },
+        { label: '口语练习', value: 'oral_practice' },
+        { label: '听力训练', value: 'listening' },
+        { label: '公式推导', value: 'formula' },
+        { label: '实验模拟', value: 'experiment' },
+      ]));
+      insert.run('icons', JSON.stringify([
+        '🤖', '🎒', '📚', '🎯', '🎓', '✈️', '📝', '🧪', '🔬', '📐', '🌍', '🎨', '🎵', '💻', '🧠', '📖',
+      ]));
+      insert.run('platform', JSON.stringify({
+        name: 'AI 教育平台',
+        logo: '🎓',
+        description: '智能 AI 教师，助力高效学习',
+        homeGreeting: '你好',
+        homeDesc: '选择一位 AI 老师，开始你的学习之旅',
+        announcement: '',
+        paymentMethods: ['wechat', 'alipay'],
+        loginMethods: ['phone', 'password', 'wechat'],
+        icp: '',
+        contactEmail: '',
+      }));
     });
     tx();
   }

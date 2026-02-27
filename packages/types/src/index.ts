@@ -49,18 +49,24 @@ export interface AgentConfig {
   id: string;
   name: string;
   avatar: string;
+  description: string;
   stage: Stage;
   subject: Subject;
   targetExam: ExamTarget;
   capabilities: TeacherCapability[];
   systemPrompt: string;
+  welcomeMessage: string;
   knowledgeBaseIds: string[];
   quizBankId: string;
   teachingStyle: string;
   modelRouting: Record<string, string>;
+  temperature: number;
+  maxTokens: number;
+  maxHistory: number;
   url: string;
   jumpMethod: 'new_tab' | 'embedded' | 'redirect';
   isPublished?: boolean;
+  sortOrder: number;
 }
 
 // ============================================================
@@ -95,7 +101,7 @@ export type BillingCycle = 'monthly' | 'quarterly' | 'yearly';
 export type SubscriptionStatus = 'active' | 'trial' | 'expired' | 'cancelled';
 
 /** 支付方式 */
-export type PaymentMethod = 'wechat' | 'alipay' | 'apple_iap' | 'mock';
+export type PaymentMethod = 'wechat' | 'alipay' | 'unionpay';
 
 /** 支付订单状态 */
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';

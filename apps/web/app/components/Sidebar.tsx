@@ -86,6 +86,26 @@ export default function Sidebar() {
                 <span>🛠️</span><span>{t('sidebar.agentAdmin')}</span>
               </div>
             )}
+            {isAdmin && (
+              <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/config'); }}>
+                <span>⚙️</span><span>选项配置</span>
+              </div>
+            )}
+            {isAdmin && (
+              <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/bundles'); }}>
+                <span>📦</span><span>组合包管理</span>
+              </div>
+            )}
+            {isAdmin && (
+              <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/platform'); }}>
+                <span>🏢</span><span>平台设置</span>
+              </div>
+            )}
+            {isAdmin && (
+              <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/users'); }}>
+                <span>👥</span><span>用户管理</span>
+              </div>
+            )}
             <div className="sidebar-menu-divider" />
             <div className="sidebar-menu-item sidebar-menu-item-danger" onClick={handleLogout}>
               <span>🚪</span><span>{t('common.logout')}</span>

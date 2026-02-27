@@ -5,26 +5,28 @@ import { useRouter } from 'next/navigation';
 import { apiClient, useAuth } from '../providers';
 import { useDialog } from '../components/Dialog';
 
-const STAGE_OPTIONS = [
-  { label: '小学', value: 'primary' },
-  { label: '初中', value: 'junior_high' },
-  { label: '高中', value: 'senior_high' },
-  { label: '大学', value: 'college' },
-  { label: '留学', value: 'abroad' },
+// 硬编码的回退默认值（仅在 API 加载失败时使用）
+const DEFAULT_STAGES = [
+  { label: '小学', value: 'primary' }, { label: '初中', value: 'junior_high' },
+  { label: '高中', value: 'senior_high' }, { label: '大学', value: 'college' }, { label: '留学', value: 'abroad' },
 ];
-
-const SUBJECT_OPTIONS = [
-  { label: '英语', value: 'english' },
-  { label: '数学', value: 'math' },
-  { label: '语文', value: 'chinese' },
-  { label: '物理', value: 'physics' },
-  { label: '化学', value: 'chemistry' },
-  { label: '生物', value: 'biology' },
-  { label: '历史', value: 'history' },
-  { label: '地理', value: 'geography' },
-  { label: '政治', value: 'politics' },
+const DEFAULT_SUBJECTS = [
+  { label: '英语', value: 'english' }, { label: '数学', value: 'math' }, { label: '语文', value: 'chinese' },
+  { label: '物理', value: 'physics' }, { label: '化学', value: 'chemistry' }, { label: '生物', value: 'biology' },
+  { label: '历史', value: 'history' }, { label: '地理', value: 'geography' }, { label: '政治', value: 'politics' },
   { label: '通用', value: 'general' },
 ];
+const DEFAULT_EXAMS = [
+  { label: '无', value: 'none' }, { label: '中考', value: 'zhongkao' }, { label: '高考', value: 'gaokao' },
+  { label: '四级', value: 'cet4' }, { label: '六级', value: 'cet6' }, { label: '托福', value: 'toefl' },
+  { label: '雅思', value: 'ielts' }, { label: 'GRE', value: 'gre' },
+];
+const DEFAULT_CAPABILITIES = [
+  { label: '对话教学', value: 'dialogue' }, { label: '做题', value: 'quiz' }, { label: '作文批改', value: 'essay_review' },
+  { label: '口语练习', value: 'oral_practice' }, { label: '听力训练', value: 'listening' },
+  { label: '公式推导', value: 'formula' }, { label: '实验模拟', value: 'experiment' },
+];
+const DEFAULT_ICONS = ['🤖', '🎒', '📚', '🎯', '🎓', '✈️', '📝', '🧪', '🔬', '📐', '🌍', '🎨', '🎵', '💻', '🧠', '📖'];
 
 const JUMP_OPTIONS = [
   { label: '新标签页打开', value: 'new_tab' },
@@ -32,23 +34,27 @@ const JUMP_OPTIONS = [
   { label: '直接跳转', value: 'redirect' },
 ];
 
-const ICON_OPTIONS = ['🤖', '🎒', '📚', '🎯', '🎓', '✈️', '📝', '🧪', '🔬', '📐', '🌍', '🎨', '🎵', '💻', '🧠', '📖'];
-
 const STAGE_MAP: Record<string, string> = {
   primary: '小学', junior_high: '初中', senior_high: '高中', college: '大学', abroad: '留学',
 };
 
 interface Agent {
-  id: string; name: string; avatar: string; stage: string; subject: string;
-  teachingStyle: string; systemPrompt: string; isPublished: boolean;
-  url: string; jumpMethod: string;
+  id: string; name: string; avatar: string; description: string; stage: string; subject: string;
+  targetExam: string; capabilities: string[]; teachingStyle: string; systemPrompt: string;
+  welcomeMessage: string; modelRouting: Record<string, string>; temperature: number;
+  maxTokens: number; maxHistory: number; isPublished: boolean;
+  url: string; jumpMethod: string; sortOrder: number;
   pricingType?: string; monthlyPrice?: number; quarterlyPrice?: number;
   yearlyPrice?: number; trialDays?: number; dailyFreeQuota?: number;
 }
 
 const EMPTY_FORM = {
-  name: '', avatar: '🤖', stage: 'junior_high', subject: 'english',
-  teachingStyle: '', systemPrompt: '', url: '', jumpMethod: 'new_tab',
+  name: '', avatar: '🤖', description: '', stage: 'junior_high', subject: 'english',
+  targetExam: 'none', capabilities: ['dialogue'] as string[],
+  teachingStyle: '', systemPrompt: '', welcomeMessage: '',
+  modelRouting: '{"dialogue":"default"}',
+  temperature: '0.7', maxTokens: '2048', maxHistory: '20',
+  url: '', jumpMethod: 'new_tab', sortOrder: '0',
   pricingType: 'free', monthlyPrice: '', quarterlyPrice: '', yearlyPrice: '',
   trialDays: '0', dailyFreeQuota: '0',
 };
@@ -63,6 +69,34 @@ export default function AdminPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [showIconPicker, setShowIconPicker] = useState(false);
+
+  // 动态选项（从 API 加载）
+  const [STAGE_OPTIONS, setStageOptions] = useState(DEFAULT_STAGES);
+  const [SUBJECT_OPTIONS, setSubjectOptions] = useState(DEFAULT_SUBJECTS);
+  const [EXAM_OPTIONS, setExamOptions] = useState(DEFAULT_EXAMS);
+  const [CAPABILITY_OPTIONS, setCapabilityOptions] = useState(DEFAULT_CAPABILITIES);
+  const [ICON_OPTIONS, setIconOptions] = useState(DEFAULT_ICONS);
+
+  useEffect(() => {
+    fetch('http://localhost:3001/api/system-config')
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.code === 0 && res.data) {
+          if (res.data.stages?.length) setStageOptions(res.data.stages);
+          if (res.data.subjects?.length) setSubjectOptions(res.data.subjects);
+          if (res.data.exams?.length) setExamOptions(res.data.exams);
+          if (res.data.capabilities?.length) setCapabilityOptions(res.data.capabilities);
+          if (res.data.icons?.length) setIconOptions(res.data.icons);
+          // 动态更新 STAGE_MAP
+          const map: Record<string, string> = {};
+          (res.data.stages || DEFAULT_STAGES).forEach((s: any) => { map[s.value] = s.label; });
+          setStageMap(map);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const [stageMap, setStageMap] = useState<Record<string, string>>(STAGE_MAP);
 
   useEffect(() => {
     if (user && user.role !== 'admin') { router.replace('/'); return; }
@@ -79,9 +113,17 @@ export default function AdminPage() {
   const openEdit = (a: Agent) => {
     setEditId(a.id);
     setForm({
-      name: a.name, avatar: a.avatar || '🤖', stage: a.stage, subject: a.subject,
-      teachingStyle: a.teachingStyle, systemPrompt: a.systemPrompt,
+      name: a.name, avatar: a.avatar || '🤖', description: a.description || '',
+      stage: a.stage, subject: a.subject, targetExam: a.targetExam || 'none',
+      capabilities: a.capabilities || ['dialogue'],
+      teachingStyle: a.teachingStyle || '', systemPrompt: a.systemPrompt || '',
+      welcomeMessage: a.welcomeMessage || '',
+      modelRouting: JSON.stringify(a.modelRouting || { dialogue: 'default' }),
+      temperature: String(a.temperature ?? 0.7),
+      maxTokens: String(a.maxTokens ?? 2048),
+      maxHistory: String(a.maxHistory ?? 20),
       url: a.url || '', jumpMethod: a.jumpMethod || 'new_tab',
+      sortOrder: String(a.sortOrder || 0),
       pricingType: a.pricingType || 'free',
       monthlyPrice: a.monthlyPrice ? String(a.monthlyPrice / 100) : '',
       quarterlyPrice: a.quarterlyPrice ? String(a.quarterlyPrice / 100) : '',
@@ -93,10 +135,19 @@ export default function AdminPage() {
   };
 
   const handleSave = async () => {
+    let parsedRouting = { dialogue: 'default' };
+    try { parsedRouting = JSON.parse(form.modelRouting); } catch {}
     const payload: any = {
-      name: form.name, avatar: form.avatar, stage: form.stage, subject: form.subject,
-      teachingStyle: form.teachingStyle, systemPrompt: form.systemPrompt,
+      name: form.name, avatar: form.avatar, description: form.description,
+      stage: form.stage, subject: form.subject, targetExam: form.targetExam,
+      capabilities: form.capabilities, teachingStyle: form.teachingStyle,
+      systemPrompt: form.systemPrompt, welcomeMessage: form.welcomeMessage,
+      modelRouting: parsedRouting,
+      temperature: Number(form.temperature || 0.7),
+      maxTokens: Number(form.maxTokens || 2048),
+      maxHistory: Number(form.maxHistory || 20),
       url: form.url, jumpMethod: form.jumpMethod,
+      sortOrder: Number(form.sortOrder || 0),
       pricingType: form.pricingType,
       monthlyPrice: Math.round(Number(form.monthlyPrice || 0) * 100),
       quarterlyPrice: Math.round(Number(form.quarterlyPrice || 0) * 100),
@@ -162,7 +213,7 @@ export default function AdminPage() {
               <tr key={a.id}>
                 <td style={{ fontSize: 20 }}>{a.avatar || '🤖'}</td>
                 <td style={{ fontWeight: 500 }}>{a.name}</td>
-                <td>{STAGE_MAP[a.stage] || a.stage}</td>
+                <td>{stageMap[a.stage] || a.stage}</td>
                 <td>{a.subject}</td>
                 <td>
                   {a.pricingType === 'paid'
@@ -189,7 +240,7 @@ export default function AdminPage() {
 
       {showModal && (
         <div className="admin-modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="admin-modal" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '90vh', overflowY: 'auto' }}>
             <h2>{editId ? '编辑智能体' : '创建智能体'}</h2>
 
             {/* 基本信息 */}
@@ -216,7 +267,12 @@ export default function AdminPage() {
               <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="如：初中英语老师" />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="admin-modal-field">
+              <label>描述</label>
+              <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="简短描述该智能体的定位和特色" />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
               <div className="admin-modal-field">
                 <label>学段</label>
                 <select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })}>
@@ -229,11 +285,40 @@ export default function AdminPage() {
                   {SUBJECT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
+              <div className="admin-modal-field">
+                <label>考试目标</label>
+                <select value={form.targetExam} onChange={(e) => setForm({ ...form, targetExam: e.target.value })}>
+                  {EXAM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
             </div>
 
             <div className="admin-modal-field">
               <label>教学风格</label>
               <input value={form.teachingStyle} onChange={(e) => setForm({ ...form, teachingStyle: e.target.value })} placeholder="如：中考冲刺，重点突破" />
+            </div>
+
+            {/* 能力标签多选 */}
+            <div className="admin-modal-field">
+              <label>能力标签</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {CAPABILITY_OPTIONS.map((cap) => {
+                  const selected = form.capabilities.includes(cap.value);
+                  return (
+                    <span key={cap.value} onClick={() => {
+                      const next = selected
+                        ? form.capabilities.filter((c) => c !== cap.value)
+                        : [...form.capabilities, cap.value];
+                      setForm({ ...form, capabilities: next });
+                    }} style={{
+                      padding: '4px 10px', borderRadius: 14, fontSize: 12, cursor: 'pointer',
+                      border: `1px solid ${selected ? 'var(--primary)' : 'var(--border-color)'}`,
+                      background: selected ? 'var(--primary-light, rgba(59,130,246,0.1))' : 'transparent',
+                      color: selected ? 'var(--primary)' : 'var(--text-secondary)',
+                    }}>{cap.label}</span>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="admin-modal-field">
@@ -247,8 +332,47 @@ export default function AdminPage() {
             </div>
 
             <div className="admin-modal-field">
+              <label>欢迎语 <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 400 }}>（用户首次进入对话时显示）</span></label>
+              <textarea value={form.welcomeMessage} onChange={(e) => setForm({ ...form, welcomeMessage: e.target.value })} placeholder="如：你好！我是你的英语老师，有什么可以帮你的？" rows={2} />
+            </div>
+
+            <div className="admin-modal-field">
               <label>系统提示词</label>
-              <textarea value={form.systemPrompt} onChange={(e) => setForm({ ...form, systemPrompt: e.target.value })} placeholder="定义 AI 老师的角色和行为..." />
+              <textarea value={form.systemPrompt} onChange={(e) => setForm({ ...form, systemPrompt: e.target.value })} placeholder="定义 AI 老师的角色和行为..." rows={4} />
+            </div>
+
+            {/* 模型与参数配置 */}
+            <div style={{ border: '1px solid var(--border-color)', borderRadius: 8, padding: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10, color: 'var(--text-primary)' }}>模型配置</div>
+              <div className="admin-modal-field">
+                <label>模型路由 <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 400 }}>（JSON 格式，按能力分配模型）</span></label>
+                <textarea value={form.modelRouting} onChange={(e) => setForm({ ...form, modelRouting: e.target.value })}
+                  placeholder='{"dialogue":"default","essay_review":"claude-opus"}' rows={2}
+                  style={{ fontFamily: 'monospace', fontSize: 12 }} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+                <div className="admin-modal-field">
+                  <label>Temperature</label>
+                  <input type="number" step="0.1" min="0" max="2" value={form.temperature}
+                    onChange={(e) => setForm({ ...form, temperature: e.target.value })} />
+                </div>
+                <div className="admin-modal-field">
+                  <label>Max Tokens</label>
+                  <input type="number" step="256" min="256" max="32768" value={form.maxTokens}
+                    onChange={(e) => setForm({ ...form, maxTokens: e.target.value })} />
+                </div>
+                <div className="admin-modal-field">
+                  <label>上下文轮数</label>
+                  <input type="number" step="1" min="1" max="100" value={form.maxHistory}
+                    onChange={(e) => setForm({ ...form, maxHistory: e.target.value })} />
+                </div>
+              </div>
+            </div>
+
+            {/* 排序 */}
+            <div className="admin-modal-field">
+              <label>排序权重 <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 400 }}>（数字越小越靠前）</span></label>
+              <input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} style={{ width: 100 }} />
             </div>
 
             {/* 定价设置 */}

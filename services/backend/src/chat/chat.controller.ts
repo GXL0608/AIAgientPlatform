@@ -1,7 +1,9 @@
-import { Controller, Post, Body, Get, Param, Query, Res, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, Get, Param, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { ChatService } from './chat.service';
 import { AgentsService } from '../agents/agents.service';
+import { LlmService, ChatMessage } from '../llm/llm.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import { JwtGuard } from '../auth/jwt.guard';
 import { CurrentUser } from '../auth/user.decorator';
 
@@ -11,6 +13,8 @@ export class ChatController {
   constructor(
     private readonly chatService: ChatService,
     private readonly agentsService: AgentsService,
+    private readonly llmService: LlmService,
+    private readonly subscriptionService: SubscriptionService,
   ) {}
 
   @Get('conversations')
@@ -46,9 +50,18 @@ export class ChatController {
     const agent = this.agentsService.findById(body.agentId);
     if (!agent) { res.status(404).json({ code: 404, message: 'Agent not found' }); return; }
 
-    // 检查订阅
     const subscribed = this.agentsService.isSubscribed(userId, body.agentId);
     if (!subscribed) { res.status(403).json({ code: 403, message: '请先订阅该智能体' }); return; }
+
+    // 用量限制检查
+    const access = this.subscriptionService.canUseAgent(userId, body.agentId);
+    if (!access.allowed) {
+      res.status(403).json({ code: 403, message: access.reason === 'quota_exceeded' ? '今日免费额度已用完，请订阅后继续使用' : '无法使用该智能体' });
+      return;
+    }
+
+    // 记录用量
+    this.subscriptionService.incrementUsage(userId, body.agentId);
 
     // 保存用户消息
     this.chatService.addMessage(body.conversationId, 'user', body.content);
@@ -58,18 +71,54 @@ export class ChatController {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders();
 
-    // TODO: 替换为实际 LLM 调用
-    const mockReply = `你好！我是${agent.name}。你问的是："${body.content}"。\n\n这是一个模拟回复，后续会接入真实 LLM。`;
-    const chars = mockReply.split('');
-    for (let i = 0; i < chars.length; i++) {
-      await new Promise((r) => setTimeout(r, 20));
-      res.write(`data: ${JSON.stringify({ content: chars[i] })}\n\n`);
+    try {
+      // 构建消息上下文
+      const messages: ChatMessage[] = [];
+
+      // system prompt
+      if (agent.systemPrompt) {
+        messages.push({ role: 'system', content: agent.systemPrompt });
+      } else {
+        messages.push({
+          role: 'system',
+          content: `你是${agent.name}，一位专业的AI教师。${agent.teachingStyle ? '教学风格：' + agent.teachingStyle : ''}请用友好、专业的方式回答学生的问题。`,
+        });
+      }
+
+      // 加载历史消息作为上下文（使用 Agent 配置的上下文窗口）
+      const maxHistory = agent.maxHistory || 20;
+      const history = this.chatService.getMessages(body.conversationId, userId) || [];
+      const recentHistory = history.slice(-maxHistory);
+      for (const msg of recentHistory) {
+        if (msg.role === 'user' || msg.role === 'assistant') {
+          messages.push({ role: msg.role, content: msg.content });
+        }
+      }
+
+      // 流式调用 LLM，传入 Agent 配置的模型和参数
+      const modelKey = agent.modelRouting?.dialogue || 'default';
+      let fullContent = '';
+      for await (const chunk of this.llmService.streamChat(messages, {
+        model: modelKey,
+        temperature: agent.temperature,
+        maxTokens: agent.maxTokens,
+      })) {
+        fullContent += chunk;
+        res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+      }
+
+      // 保存 AI 回复
+      this.chatService.addMessage(body.conversationId, 'assistant', fullContent);
+
+      res.write('data: [DONE]\n\n');
+      res.end();
+    } catch (err) {
+      console.error('LLM stream error:', err);
+      const errorMsg = '抱歉，AI 服务暂时不可用，请稍后重试。';
+      res.write(`data: ${JSON.stringify({ content: errorMsg })}\n\n`);
+      this.chatService.addMessage(body.conversationId, 'assistant', errorMsg);
+      res.write('data: [DONE]\n\n');
+      res.end();
     }
-
-    // 保存 AI 回复
-    this.chatService.addMessage(body.conversationId, 'assistant', mockReply);
-
-    res.write('data: [DONE]\n\n');
-    res.end();
   }
 }

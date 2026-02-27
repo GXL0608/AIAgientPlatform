@@ -183,13 +183,13 @@ export class ApiClient {
     orderType: 'agent' | 'bundle'; referenceId: string;
     billingCycle: string; amount: number; originalAmount: number; paymentMethod: string;
   }) {
-    return this.request<{ orderId: string; expireAt: string }>('/api/payment/create', {
+    return this.request<{ orderId: string; expireAt: string; payUrl?: string }>('/api/payment/create', {
       method: 'POST', body: JSON.stringify(params),
     });
   }
 
-  async completePayment(orderId: string) {
-    return this.request<any>(`/api/payment/complete/${orderId}`, { method: 'POST' });
+  async queryPaymentStatus(orderId: string) {
+    return this.request<{ status: string; orderId: string }>(`/api/payment/status/${orderId}`);
   }
 
   async getMyOrders(page = 1, pageSize = 20) {

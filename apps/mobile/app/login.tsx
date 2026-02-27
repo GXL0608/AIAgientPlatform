@@ -157,7 +157,7 @@ export default function LoginScreen() {
                   <TextInput
                     ref={codeRef}
                     style={[s.input, s.codeInput]}
-                    placeholder="测试码：123456"
+                    placeholder="请输入验证码"
                     placeholderTextColor="#AEAEB2"
                     keyboardType="number-pad"
                     maxLength={6}

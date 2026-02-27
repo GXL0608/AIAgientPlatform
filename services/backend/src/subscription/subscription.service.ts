@@ -1,10 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../database/database.service';
+import { WechatPayService } from '../payment/wechat-pay.service';
+import { AlipayService } from '../payment/alipay.service';
 import { v4 as uuid } from 'uuid';
 
 @Injectable()
 export class SubscriptionService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly wechatPay: WechatPayService,
+    private readonly alipay: AlipayService,
+    private readonly config: ConfigService,
+  ) {}
 
   /** 获取智能体定价信息 */
   getAgentPricing(agentId: string) {
@@ -153,17 +161,74 @@ export class SubscriptionService {
   }
   // ============ 组合包 ============
 
+  /** 获取所有组合包（管理员，含 inactive） */
+  getAllBundles() {
+    const d = this.db.getDb();
+    return d.prepare('SELECT * FROM subscription_bundles ORDER BY sort_order').all().map(this.mapBundle);
+  }
+
   /** 获取所有组合包 */
   getBundles() {
     const d = this.db.getDb();
-    return d.prepare(`SELECT * FROM subscription_bundles WHERE status = 'active' ORDER BY sort_order`).all().map((b: any) => ({
-      ...b,
-      agentIds: JSON.parse(b.agent_ids || '[]'),
-      monthlyPrice: b.monthly_price,
-      quarterlyPrice: b.quarterly_price,
-      yearlyPrice: b.yearly_price,
-      sortOrder: b.sort_order,
-    }));
+    return d.prepare(`SELECT * FROM subscription_bundles WHERE status = 'active' ORDER BY sort_order`).all().map(this.mapBundle);
+  }
+
+  /** 创建组合包 */
+  createBundle(data: Record<string, any>) {
+    const d = this.db.getDb();
+    const id = uuid();
+    d.prepare(`
+      INSERT INTO subscription_bundles (id, name, description, monthly_price, quarterly_price, yearly_price, agent_ids, status, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id, data.name || '新组合包', data.description || '',
+      data.monthlyPrice || 0, data.quarterlyPrice || 0, data.yearlyPrice || 0,
+      JSON.stringify(data.agentIds || []), data.status || 'active', data.sortOrder || 0,
+    );
+    return this.getBundleById(id);
+  }
+
+  /** 更新组合包 */
+  updateBundle(id: string, updates: Record<string, any>) {
+    const d = this.db.getDb();
+    const existing = d.prepare('SELECT id FROM subscription_bundles WHERE id = ?').get(id);
+    if (!existing) return null;
+    const sets: string[] = [];
+    const vals: any[] = [];
+    const fieldMap: Record<string, string> = {
+      name: 'name', description: 'description', status: 'status',
+      monthlyPrice: 'monthly_price', quarterlyPrice: 'quarterly_price',
+      yearlyPrice: 'yearly_price', sortOrder: 'sort_order',
+    };
+    for (const [key, col] of Object.entries(fieldMap)) {
+      if (updates[key] !== undefined) { sets.push(`${col} = ?`); vals.push(updates[key]); }
+    }
+    if (updates.agentIds) { sets.push('agent_ids = ?'); vals.push(JSON.stringify(updates.agentIds)); }
+    if (sets.length === 0) return this.getBundleById(id);
+    vals.push(id);
+    d.prepare(`UPDATE subscription_bundles SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
+    return this.getBundleById(id);
+  }
+
+  /** 删除组合包 */
+  deleteBundle(id: string): boolean {
+    const r = this.db.getDb().prepare('DELETE FROM subscription_bundles WHERE id = ?').run(id);
+    return r.changes > 0;
+  }
+
+  /** 获取单个组合包 */
+  getBundleById(id: string) {
+    const row = this.db.getDb().prepare('SELECT * FROM subscription_bundles WHERE id = ?').get(id) as any;
+    return row ? this.mapBundle(row) : null;
+  }
+
+  private mapBundle(b: any) {
+    return {
+      id: b.id, name: b.name, description: b.description,
+      monthlyPrice: b.monthly_price, quarterlyPrice: b.quarterly_price,
+      yearlyPrice: b.yearly_price, agentIds: JSON.parse(b.agent_ids || '[]'),
+      status: b.status, sortOrder: b.sort_order,
+    };
   }
 
   /** 订阅组合包（批量订阅其中所有智能体） */
@@ -218,29 +283,80 @@ export class SubscriptionService {
 
   // ============ 支付订单 ============
 
-  /** 创建支付订单 */
-  createPaymentOrder(params: {
+  /** 创建支付订单，调用对应支付渠道下单 */
+  async createPaymentOrder(params: {
     userId: string; orderType: 'agent' | 'bundle'; referenceId: string;
     billingCycle: string; amount: number; originalAmount: number; paymentMethod: string;
   }) {
     const d = this.db.getDb();
     const id = uuid();
-    const expireAt = new Date(Date.now() + 30 * 60 * 1000).toISOString(); // 30分钟过期
+    const expireAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
     d.prepare(`
       INSERT INTO payment_orders (id, user_id, order_type, reference_id, billing_cycle, amount, original_amount, payment_method, status, expire_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
     `).run(id, params.userId, params.orderType, params.referenceId, params.billingCycle, params.amount, params.originalAmount, params.paymentMethod, expireAt);
-    return { orderId: id, expireAt };
+
+    const description = params.orderType === 'agent' ? 'AI教师订阅' : 'AI教师组合包订阅';
+    let payUrl: string | undefined;
+
+    if (params.paymentMethod === 'wechat') {
+      if (!this.wechatPay.isConfigured()) {
+        d.prepare("UPDATE payment_orders SET status = 'failed' WHERE id = ?").run(id);
+        throw new Error('微信支付未配置，请联系管理员');
+      }
+      try {
+        const notifyUrl = this.config.get('WXPAY_NOTIFY_URL', '');
+        const result = await this.wechatPay.createNativeOrder({
+          outTradeNo: id,
+          description,
+          totalAmount: params.amount,
+          notifyUrl,
+        });
+        payUrl = result.codeUrl;
+      } catch (err: any) {
+        d.prepare("UPDATE payment_orders SET status = 'failed' WHERE id = ?").run(id);
+        throw new Error('微信支付下单失败: ' + err.message);
+      }
+    } else if (params.paymentMethod === 'alipay') {
+      if (!this.alipay.isConfigured()) {
+        d.prepare("UPDATE payment_orders SET status = 'failed' WHERE id = ?").run(id);
+        throw new Error('支付宝支付未配置，请联系管理员');
+      }
+      try {
+        const notifyUrl = this.config.get('ALIPAY_NOTIFY_URL', '');
+        const amountYuan = (params.amount / 100).toFixed(2);
+        const result = await this.alipay.createQrOrder({
+          outTradeNo: id,
+          subject: description,
+          totalAmount: amountYuan,
+          notifyUrl,
+        });
+        payUrl = result.qrCode;
+      } catch (err: any) {
+        d.prepare("UPDATE payment_orders SET status = 'failed' WHERE id = ?").run(id);
+        throw new Error('支付宝下单失败: ' + err.message);
+      }
+    } else {
+      d.prepare("UPDATE payment_orders SET status = 'failed' WHERE id = ?").run(id);
+      throw new Error(`不支持的支付方式: ${params.paymentMethod}`);
+    }
+
+    return { orderId: id, expireAt, payUrl };
   }
 
-  /** 完成支付（mock 或回调后调用） */
-  completePayment(orderId: string) {
+  /** 完成支付（仅由支付回调内部调用） */
+  completePayment(orderId: string, transactionId?: string) {
     const d = this.db.getDb();
     const order = d.prepare(`SELECT * FROM payment_orders WHERE id = ?`).get(orderId) as any;
     if (!order) throw new Error('Order not found');
+    if (order.status === 'paid') return { message: '订单已支付' };
     if (order.status !== 'pending') throw new Error('Order already processed');
 
     d.prepare(`UPDATE payment_orders SET status = 'paid', paid_at = datetime('now') WHERE id = ?`).run(orderId);
+
+    if (transactionId) {
+      d.prepare('UPDATE payment_orders SET currency = ? WHERE id = ?').run(`CNY|${transactionId}`, orderId);
+    }
 
     // 激活订阅
     if (order.order_type === 'agent') {
@@ -248,6 +364,53 @@ export class SubscriptionService {
     } else {
       return this.subscribeBundle(order.user_id, order.reference_id, order.billing_cycle, orderId);
     }
+  }
+
+  /** 查询订单支付状态（主动查询支付渠道） */
+  async queryPaymentStatus(orderId: string) {
+    const d = this.db.getDb();
+    const order = d.prepare('SELECT * FROM payment_orders WHERE id = ?').get(orderId) as any;
+    if (!order) throw new Error('Order not found');
+
+    if (order.status === 'paid') {
+      return { status: 'paid', orderId };
+    }
+
+    // 检查是否过期
+    if (order.expire_at && new Date(order.expire_at) < new Date()) {
+      d.prepare("UPDATE payment_orders SET status = 'failed' WHERE id = ? AND status = 'pending'").run(orderId);
+      return { status: 'failed', orderId };
+    }
+
+    // 微信支付主动查询
+    if (order.payment_method === 'wechat' && this.wechatPay.isConfigured()) {
+      try {
+        const wxOrder = await this.wechatPay.queryOrder(orderId);
+        if (wxOrder.tradeState === 'SUCCESS') {
+          this.completePayment(orderId, wxOrder.transactionId);
+          return { status: 'paid', orderId };
+        }
+        return { status: wxOrder.tradeState.toLowerCase(), orderId };
+      } catch {
+        return { status: order.status, orderId };
+      }
+    }
+
+    // 支付宝主动查询
+    if (order.payment_method === 'alipay' && this.alipay.isConfigured()) {
+      try {
+        const aliOrder = await this.alipay.queryOrder(orderId);
+        if (aliOrder.tradeStatus === 'TRADE_SUCCESS' || aliOrder.tradeStatus === 'TRADE_FINISHED') {
+          this.completePayment(orderId, aliOrder.tradeNo);
+          return { status: 'paid', orderId };
+        }
+        return { status: aliOrder.tradeStatus.toLowerCase(), orderId };
+      } catch {
+        return { status: order.status, orderId };
+      }
+    }
+
+    return { status: order.status, orderId };
   }
 
   /** 获取用户订单列表 */

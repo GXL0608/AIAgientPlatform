@@ -115,7 +115,7 @@ export default function LoginPage() {
             <div className="auth-field">
               <label className="auth-label">验证码</label>
               <div className="auth-code-row">
-                <input className="auth-input" type="text" placeholder="测试码：123456" value={code}
+                <input className="auth-input" type="text" placeholder="请输入验证码" value={code}
                   onChange={(e) => setCode(e.target.value)} maxLength={6} />
                 <button className="auth-code-btn" onClick={sendCode} disabled={!phone.trim() || countdown > 0}>
                   {countdown > 0 ? `${countdown}s` : '获取验证码'}

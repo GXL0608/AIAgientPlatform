@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, Modal, StyleSheet, TouchableOpacity, ScrollView, Alert,
+  View, Text, Modal, StyleSheet, TouchableOpacity, ScrollView, Alert, Linking,
 } from 'react-native';
 import { apiClient } from '../app/providers';
 
@@ -12,7 +12,6 @@ const PLANS = [
 const PAYMENT_METHODS = [
   { key: 'wechat', label: '微信支付', icon: '💬', color: '#07C160' },
   { key: 'alipay', label: '支付宝', icon: '🔵', color: '#1677FF' },
-  { key: 'apple', label: 'Apple Pay', icon: '🍎', color: '#000' },
 ];
 
 interface PricingModalProps {
@@ -26,27 +25,84 @@ export default function PricingModal({ pricing, visible, onClose, onSuccess }: P
   const [selectedPlan, setSelectedPlan] = useState('monthly');
   const [selectedPayment, setSelectedPayment] = useState('wechat');
   const [loading, setLoading] = useState(false);
+  const [orderId, setOrderId] = useState('');
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, []);
+
+  // 轮询支付状态
+  const startPolling = (oid: string) => {
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = setInterval(async () => {
+      try {
+        const result = await apiClient.queryPaymentStatus(oid);
+        if (result.status === 'paid') {
+          if (pollRef.current) clearInterval(pollRef.current);
+          setLoading(false);
+          Alert.alert('支付成功', '订阅已生效', [{ text: '好的', onPress: onSuccess }]);
+        } else if (result.status === 'failed') {
+          if (pollRef.current) clearInterval(pollRef.current);
+          setLoading(false);
+          Alert.alert('支付失败', '支付超时或失败，请重试');
+        }
+      } catch {}
+    }, 3000);
+
+    // 5 分钟后停止轮询
+    setTimeout(() => {
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+        setLoading(false);
+      }
+    }, 5 * 60 * 1000);
+  };
 
   if (!pricing) return null;
 
   const displayPrice = (cents: number) => (cents / 100).toFixed(2);
 
-  const currentPlan = pricing.plans?.find((p: any) => p.cycle === selectedPlan) || pricing.plans?.[0];
+  const getPrice = () => {
+    if (selectedPlan === 'monthly') return pricing.monthlyPrice || 0;
+    if (selectedPlan === 'quarterly') return pricing.quarterlyPrice || 0;
+    return pricing.yearlyPrice || 0;
+  };
 
   const handlePay = async () => {
-    if (!currentPlan) return;
+    const amount = getPrice();
+    if (!amount) return;
     setLoading(true);
     try {
-      await apiClient.createOrder({
-        agentId: pricing.agentId,
+      const order = await apiClient.createPaymentOrder({
+        orderType: 'agent',
+        referenceId: pricing.agentId,
         billingCycle: selectedPlan,
+        amount,
+        originalAmount: amount,
         paymentMethod: selectedPayment,
       });
-      Alert.alert('支付成功', '订阅已生效', [{ text: '好的', onPress: onSuccess }]);
+      setOrderId(order.orderId);
+
+      if (order.payUrl) {
+        // 尝试打开支付链接（微信/支付宝 scheme）
+        const canOpen = await Linking.canOpenURL(order.payUrl);
+        if (canOpen) {
+          await Linking.openURL(order.payUrl);
+        }
+        // 开始轮询支付结果
+        startPolling(order.orderId);
+        Alert.alert('等待支付', '请在支付应用中完成支付，支付完成后将自动确认');
+      } else {
+        setLoading(false);
+        Alert.alert('支付失败', '未获取到支付链接，请稍后重试');
+      }
     } catch (e: any) {
-      Alert.alert('支付失败', e.message || '请稍后重试');
-    } finally {
       setLoading(false);
+      Alert.alert('支付失败', e.message || '请稍后重试');
     }
   };
 
@@ -61,6 +117,12 @@ export default function PricingModal({ pricing, visible, onClose, onSuccess }: P
       setLoading(false);
     }
   };
+
+  const prices = [
+    { key: 'monthly', price: pricing.monthlyPrice || 0 },
+    { key: 'quarterly', price: pricing.quarterlyPrice || 0 },
+    { key: 'yearly', price: pricing.yearlyPrice || 0 },
+  ];
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
@@ -78,8 +140,8 @@ export default function PricingModal({ pricing, visible, onClose, onSuccess }: P
             <Text style={s.sectionLabel}>选择计划</Text>
             <View style={s.plans}>
               {PLANS.map((plan) => {
-                const p = pricing.plans?.find((pp: any) => pp.cycle === plan.key);
-                if (!p) return null;
+                const p = prices.find((pp) => pp.key === plan.key);
+                if (!p || !p.price) return null;
                 const active = selectedPlan === plan.key;
                 return (
                   <TouchableOpacity
@@ -89,9 +151,6 @@ export default function PricingModal({ pricing, visible, onClose, onSuccess }: P
                   >
                     <Text style={[s.planLabel, active && s.planLabelActive]}>{plan.label}</Text>
                     <Text style={[s.planPrice, active && s.planPriceActive]}>¥{displayPrice(p.price)}</Text>
-                    {p.originalPrice > p.price && (
-                      <Text style={s.planOriginal}>¥{displayPrice(p.originalPrice)}</Text>
-                    )}
                   </TouchableOpacity>
                 );
               })}
@@ -117,7 +176,7 @@ export default function PricingModal({ pricing, visible, onClose, onSuccess }: P
             {/* 操作按钮 */}
             <TouchableOpacity style={s.payBtn} onPress={handlePay} disabled={loading}>
               <Text style={s.payBtnText}>
-                {loading ? '处理中...' : `立即支付 ¥${currentPlan ? displayPrice(currentPlan.price) : ''}`}
+                {loading ? '等待支付中...' : `立即支付 ¥${displayPrice(getPrice())}`}
               </Text>
             </TouchableOpacity>
 
@@ -150,7 +209,6 @@ const s = StyleSheet.create({
   planLabelActive: { color: '#4F46E5' },
   planPrice: { fontSize: 20, fontWeight: '700', color: '#1D1D1F', marginTop: 4 },
   planPriceActive: { color: '#4F46E5' },
-  planOriginal: { fontSize: 12, color: '#AEAEB2', textDecorationLine: 'line-through', marginTop: 2 },
   paymentRow: {
     flexDirection: 'row', alignItems: 'center', marginHorizontal: 20,
     padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#F2F2F7',
