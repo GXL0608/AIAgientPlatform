@@ -295,7 +295,7 @@ export class SubscriptionService {
     billingCycle: string; amount: number; originalAmount: number; paymentMethod: string;
   }) {
     const d = this.db.getDb();
-    const id = uuid();
+    const id = uuid().replace(/-/g, '');
     const expireAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
     d.prepare(`
       INSERT INTO payment_orders (id, user_id, order_type, reference_id, billing_cycle, amount, original_amount, payment_method, status, expire_at)

@@ -36,10 +36,10 @@ export class WechatPayService {
     this.mchId = this.config.get('WXPAY_MCH_ID', '');
     this.apiKeyV3 = this.config.get('WXPAY_API_KEY_V3', '');
     this.serialNo = this.config.get('WXPAY_SERIAL_NO', '');
-    this.appId = this.config.get('WXPAY_APP_ID', '') || this.config.get('WECHAT_APP_ID', '');
+    this.appId = this.config.get('WXPAY_APP_ID', '');
     this.platformCert = this.config.get('WXPAY_PLATFORM_CERT', '');
 
-    // 私钥：优先从文件读取，其次从环境变量
+    // 从文件读取商户API私钥
     const keyPath = this.config.get('WXPAY_PRIVATE_KEY_PATH', '');
     if (keyPath) {
       try {
@@ -50,7 +50,7 @@ export class WechatPayService {
         this.privateKey = '';
       }
     } else {
-      this.privateKey = this.config.get('WXPAY_PRIVATE_KEY', '');
+      this.privateKey = '';
     }
   }
 
@@ -67,7 +67,7 @@ export class WechatPayService {
       mchid: this.mchId,
       description: params.description,
       out_trade_no: params.outTradeNo,
-      notify_url: params.notifyUrl || 'https://localhost/api/payment/notify/wechat',
+      notify_url: params.notifyUrl,
       amount: {
         total: params.totalAmount,
         currency: 'CNY',
@@ -140,14 +140,14 @@ export class WechatPayService {
   }
 
   /** 解析回调通知并返回交易信息 */
-  parseNotification(headers: Record<string, string>, body: any): WechatPayNotification {
+  parseNotification(headers: Record<string, string>, body: any, rawBody?: string): WechatPayNotification {
     const timestamp = headers['wechatpay-timestamp'];
     const nonce = headers['wechatpay-nonce'];
     const signature = headers['wechatpay-signature'];
     const serial = headers['wechatpay-serial'];
 
-    // 验签
-    const bodyStr = typeof body === 'string' ? body : JSON.stringify(body);
+    // 验签：优先使用原始请求体
+    const bodyStr = rawBody || (typeof body === 'string' ? body : JSON.stringify(body));
     if (!this.verifyNotificationSignature(timestamp, nonce, bodyStr, signature, serial)) {
       throw new Error('签名验证失败');
     }

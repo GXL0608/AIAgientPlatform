@@ -156,10 +156,12 @@ export class SubscriptionController {
 
   /** 微信支付回调通知（无需鉴权） */
   @Post('payment/notify/wechat')
-  async wechatPayNotify(@Req() req: Request, @Res() res: Response) {
+  async wechatPayNotify(@Req() req: Request & { rawBody?: Buffer }, @Res() res: Response) {
     try {
       const headers = req.headers as Record<string, string>;
-      const notification = this.wechatPay.parseNotification(headers, req.body);
+      const rawBodyStr = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(req.body);
+      const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      const notification = this.wechatPay.parseNotification(headers, body, rawBodyStr);
 
       if (notification.tradeState === 'SUCCESS') {
         this.svc.completePayment(notification.outTradeNo, notification.transactionId);
