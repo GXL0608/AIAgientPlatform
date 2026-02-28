@@ -23,6 +23,8 @@ export { createAgentsStore } from './stores/agents.store';
 export type { AgentsState } from './stores/agents.store';
 export { createSubscriptionStore } from './stores/subscription.store';
 export type { SubscriptionState } from './stores/subscription.store';
+export { createPlatformStore } from './stores/platform.store';
+export type { PlatformState, PlatformConfig } from './stores/platform.store';
 
 /** API 客户端 */
 export class ApiClient {
@@ -201,15 +203,32 @@ export class ApiClient {
     return this.request<{ used: number; quota: number; remaining: number }>(`/api/usage/today/${agentId}`);
   }
 
+  // ---- 平台配置 ----
+  async getPlatformConfig() {
+    return this.request<any>('/api/system-config/platform');
+  }
+
   // ---- 对话 ----
   async getConversations() {
     return this.request<Conversation[]>('/api/chat/conversations');
+  }
+
+  async clearConversations() {
+    return this.request<null>('/api/chat/conversations/clear', { method: 'POST' });
   }
 
   async createConversation(agentId: string, title?: string) {
     return this.request<Conversation>('/api/chat/conversations', {
       method: 'POST', body: JSON.stringify({ agentId, title }),
     });
+  }
+
+  async getConversation(conversationId: string) {
+    return this.request<Conversation>(`/api/chat/conversations/${conversationId}`);
+  }
+
+  async findActiveConversation(agentId: string) {
+    return this.request<Conversation | null>(`/api/chat/conversations/active/${agentId}`);
   }
 
   async getMessages(conversationId: string) {

@@ -2,20 +2,21 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useAuth } from '../../providers';
+import { useAuth, platformStore } from '../../providers';
 
 interface PlatformConfig {
   name: string; logo: string; description: string;
   homeGreeting: string; homeDesc: string; announcement: string;
   paymentMethods: string[]; loginMethods: string[];
-  icp: string; contactEmail: string;
+  icp: string; contactEmail: string; primaryColor: string;
 }
 
 const DEFAULT_CONFIG: PlatformConfig = {
   name: 'AI 教育平台', logo: '🎓', description: '智能 AI 教师，助力高效学习',
   homeGreeting: '你好', homeDesc: '选择一位 AI 老师，开始你的学习之旅',
   announcement: '', paymentMethods: ['wechat', 'alipay'],
-  loginMethods: ['phone', 'password', 'wechat'], icp: '', contactEmail: '',
+  loginMethods: ['phone', 'password'], icp: '', contactEmail: '',
+  primaryColor: '',
 };
 
 const PAYMENT_OPTIONS = [
@@ -26,8 +27,16 @@ const PAYMENT_OPTIONS = [
 const LOGIN_OPTIONS = [
   { label: '手机号登录', value: 'phone' },
   { label: '用户名密码', value: 'password' },
-  { label: '微信扫码', value: 'wechat' },
 ];
+
+/** 调整 hex 颜色亮度 */
+function adjustColor(hex: string, amount: number): string {
+  const num = parseInt(hex.replace('#', ''), 16);
+  const r = Math.min(255, Math.max(0, (num >> 16) + amount));
+  const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + amount));
+  const b = Math.min(255, Math.max(0, (num & 0x0000FF) + amount));
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+}
 
 export default function PlatformPage() {
   const { user } = useAuth();
@@ -57,6 +66,21 @@ export default function PlatformPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
       body: JSON.stringify({ value: config }),
     });
+    // 同步更新前端 platformStore，使 Sidebar/首页/登录页等立即生效
+    platformStore.getState().setPlatform(config);
+    // 更新页面标题
+    if (config.name) document.title = config.name;
+    // 更新品牌色 CSS 变量
+    const root = document.documentElement;
+    if (config.primaryColor) {
+      root.style.setProperty('--primary', config.primaryColor);
+      root.style.setProperty('--primary-hover', adjustColor(config.primaryColor, -15));
+      root.style.setProperty('--primary-light', config.primaryColor + '14');
+    } else {
+      root.style.removeProperty('--primary');
+      root.style.removeProperty('--primary-hover');
+      root.style.removeProperty('--primary-light');
+    }
     setSaving(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -107,6 +131,18 @@ export default function PlatformPage() {
             <div className="admin-modal-field">
               <label>联系邮箱</label>
               <input value={config.contactEmail} onChange={(e) => setConfig({ ...config, contactEmail: e.target.value })} placeholder="admin@example.com" />
+            </div>
+            <div className="admin-modal-field">
+              <label>品牌主色 <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 400 }}>（留空使用默认色 #4F46E5）</span></label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input type="color" value={config.primaryColor || '#4F46E5'} onChange={(e) => setConfig({ ...config, primaryColor: e.target.value })}
+                  style={{ width: 40, height: 32, padding: 0, border: '1px solid var(--border-color)', borderRadius: 6, cursor: 'pointer' }} />
+                <input value={config.primaryColor} onChange={(e) => setConfig({ ...config, primaryColor: e.target.value })}
+                  placeholder="#4F46E5" style={{ width: 120, fontFamily: 'monospace' }} />
+                {config.primaryColor && (
+                  <button className="admin-action-btn" onClick={() => setConfig({ ...config, primaryColor: '' })} style={{ fontSize: 12 }}>重置</button>
+                )}
+              </div>
             </div>
           </div>
 

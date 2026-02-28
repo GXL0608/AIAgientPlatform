@@ -494,6 +494,25 @@ input, textarea { font-family: inherit; }
   margin-bottom: 36px;
 }
 
+.home-announcement {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--primary-light, rgba(79,70,229,0.08));
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-13);
+  color: var(--text-primary);
+  margin-bottom: 24px;
+  max-width: 560px;
+  width: 100%;
+}
+
+.home-announcement-icon {
+  flex-shrink: 0;
+}
+
 /* 快捷功能按钮 */
 .home-shortcuts {
   display: grid;

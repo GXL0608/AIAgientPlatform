@@ -1,15 +1,12 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { apiClient } from '../../providers';
 
-const AGENT_VISUALS: Record<string, { icon: string; color: string }> = {
-  'primary-english': { icon: '🎒', color: '#10B981' },
-  'junior-english': { icon: '📚', color: '#4F46E5' },
-  'senior-english': { icon: '🎯', color: '#F59E0B' },
-  'college-english': { icon: '🎓', color: '#8B5CF6' },
-  'toefl-english': { icon: '✈️', color: '#EC4899' },
+const STAGE_COLORS: Record<string, string> = {
+  primary: '#10B981', junior_high: '#4F46E5', senior_high: '#F59E0B',
+  college: '#8B5CF6', abroad: '#EC4899',
 };
 
 interface ChatMessage {
@@ -20,11 +17,13 @@ interface ChatMessage {
 
 export default function ChatPage() {
   const params = useParams();
-  const agentId = params.id as string;
-  const visual = AGENT_VISUALS[agentId] || { icon: '🤖', color: '#4F46E5' };
+  const searchParams = useSearchParams();
+  const id = params.id as string;
+  const mode = searchParams.get('mode'); // 'resume' = 恢复已有对话
 
-  const [agentName, setAgentName] = useState('AI 老师');
+  const [agent, setAgent] = useState<any>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [agentId, setAgentId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -32,25 +31,56 @@ export default function ChatPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const initRef = useRef(false);
 
-  // 初始化：获取 agent 信息 + 创建对话
+  const agentName = agent?.name || 'AI 老师';
+  const agentIcon = agent?.avatar || '🤖';
+  const agentColor = STAGE_COLORS[agent?.stage] || '#4F46E5';
+
   useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
     (async () => {
       try {
-        const agent = await apiClient.getAgent(agentId);
-        setAgentName(agent.name);
-        const conv = await apiClient.createConversation(agentId, `与${agent.name}的对话`);
-        setConversationId(conv.id);
-        setMessages([{
-          id: 'welcome', role: 'assistant',
-          content: `你好！我是你的${agent.name}。今天想学什么？\n\n• 和我对话练习\n• 让我出题测试\n• 问我任何问题\n\n随时开始吧！`,
-        }]);
+        if (mode === 'resume') {
+          // 恢复已有对话：id 是 conversationId
+          const conv = await apiClient.getConversation(id);
+          if (!conv) { setMessages([{ id: 'err', role: 'assistant', content: '对话不存在。' }]); return; }
+          setConversationId(conv.id);
+          setAgentId(conv.agentId);
+          const agentData = await apiClient.getAgent(conv.agentId);
+          setAgent(agentData);
+          const history = await apiClient.getMessages(id);
+          if (history && history.length > 0) {
+            setMessages(history.map((m: any) => ({ id: m.id, role: m.role, content: m.content })));
+          } else {
+            setMessages([{ id: 'welcome', role: 'assistant', content: agentData.welcomeMessage || `你好！我是${agentData.name}。` }]);
+          }
+        } else {
+          // 新对话：id 是 agentId，先查找是否有活跃对话
+          const agentData = await apiClient.getAgent(id);
+          setAgent(agentData);
+          setAgentId(id);
+          const existing = await apiClient.findActiveConversation(id);
+          if (existing) {
+            setConversationId(existing.id);
+            const history = await apiClient.getMessages(existing.id);
+            if (history && history.length > 0) {
+              setMessages(history.map((m: any) => ({ id: m.id, role: m.role, content: m.content })));
+            } else {
+              const defaultWelcome = agentData.welcomeMessage || `你好！我是你的${agentData.name}。今天想学什么？`;
+              setMessages([{ id: 'welcome', role: 'assistant', content: defaultWelcome }]);
+            }
+          } else {
+            const conv = await apiClient.createConversation(id, `与${agentData.name}的对话`);
+            setConversationId(conv.id);
+            const defaultWelcome = agentData.welcomeMessage || `你好！我是你的${agentData.name}。今天想学什么？\n\n• 和我对话练习\n• 让我出题测试\n• 问我任何问题\n\n随时开始吧！`;
+            setMessages([{ id: 'welcome', role: 'assistant', content: defaultWelcome }]);
+          }
+        }
       } catch {
         setMessages([{ id: 'err', role: 'assistant', content: '加载失败，请刷新重试。' }]);
       }
     })();
-  }, [agentId]);
+  }, [id, mode]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -65,7 +95,7 @@ export default function ChatPage() {
 
   const sendMessage = async () => {
     const text = input.trim();
-    if (!text || isStreaming || !conversationId) return;
+    if (!text || isStreaming || !conversationId || !agentId) return;
 
     const userMsg: ChatMessage = { id: `u_${Date.now()}`, role: 'user', content: text };
     setMessages((prev) => [...prev, userMsg]);
@@ -117,7 +147,7 @@ export default function ChatPage() {
     <div className="chat-container">
       <div className="chat-header">
         <div className="chat-header-agent">
-          <div className="chat-header-icon" style={{ background: visual.color }}>{visual.icon}</div>
+          <div className="chat-header-icon" style={{ background: agentColor }}>{agentIcon}</div>
           <div><div className="chat-header-name">{agentName}</div></div>
         </div>
       </div>
@@ -126,7 +156,7 @@ export default function ChatPage() {
           {messages.map((msg) => (
             <div key={msg.id} className={`chat-msg ${msg.role === 'user' ? 'chat-msg-user' : 'chat-msg-ai'}`}>
               {msg.role === 'assistant' && (
-                <div className="chat-msg-avatar" style={{ background: visual.color }}>{visual.icon}</div>
+                <div className="chat-msg-avatar" style={{ background: agentColor }}>{agentIcon}</div>
               )}
               <div className={`chat-msg-bubble ${msg.role === 'user' ? 'user' : 'ai'}`}>{msg.content}</div>
             </div>

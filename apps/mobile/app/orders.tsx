@@ -37,7 +37,7 @@ export default function OrdersScreen() {
       <View style={s.card}>
         <View style={s.cardTop}>
           <Text style={s.cardType}>
-            {item.order_type === 'bundle' ? '组合包' : '智能体'} · {item.billing_cycle}
+            {item.orderType === 'bundle' ? '组合包' : '智能体'} · {item.billingCycle}
           </Text>
           <View style={[s.statusBadge, { backgroundColor: st.color + '20' }]}>
             <Text style={[s.statusText, { color: st.color }]}>{st.label}</Text>
@@ -45,7 +45,7 @@ export default function OrdersScreen() {
         </View>
         <View style={s.cardBottom}>
           <Text style={s.amount}>¥{(item.amount / 100).toFixed(2)}</Text>
-          <Text style={s.time}>{item.created_at ? new Date(item.created_at).toLocaleString() : ''}</Text>
+          <Text style={s.time}>{item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</Text>
         </View>
       </View>
     );

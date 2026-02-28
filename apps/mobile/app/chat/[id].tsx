@@ -6,12 +6,9 @@ import {
 import { useLocalSearchParams, Stack } from 'expo-router';
 import { apiClient } from '../providers';
 
-const VISUALS: Record<string, { icon: string; color: string }> = {
-  'primary-english': { icon: '🎒', color: '#10B981' },
-  'junior-english': { icon: '📚', color: '#4F46E5' },
-  'senior-english': { icon: '🎯', color: '#F59E0B' },
-  'college-english': { icon: '🎓', color: '#8B5CF6' },
-  'toefl-english': { icon: '✈️', color: '#EC4899' },
+const STAGE_COLORS: Record<string, string> = {
+  primary: '#10B981', junior_high: '#4F46E5', senior_high: '#F59E0B',
+  college: '#8B5CF6', abroad: '#EC4899',
 };
 
 interface ChatMessage {
@@ -23,15 +20,17 @@ interface ChatMessage {
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const agentId = id ?? '';
-  const visual = VISUALS[agentId] || { icon: '🤖', color: '#4F46E5' };
 
   const [agentName, setAgentName] = useState('AI 老师');
+  const [agentData, setAgentData] = useState<any>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const flatListRef = useRef<FlatList>(null);
   const initRef = useRef(false);
+
+  const visual = { icon: agentData?.avatar || '🤖', color: STAGE_COLORS[agentData?.stage] || '#4F46E5' };
 
   useEffect(() => {
     if (initRef.current) return;
@@ -40,12 +39,26 @@ export default function ChatScreen() {
       try {
         const agent = await apiClient.getAgent(agentId);
         setAgentName(agent.name);
-        const conv = await apiClient.createConversation(agentId, `与${agent.name}的对话`);
-        setConversationId(conv.id);
-        setMessages([{
-          id: 'welcome', role: 'assistant',
-          content: `你好！我是你的${agent.name}。今天想学什么？\n\n• 和我对话练习\n• 让我出题测试\n• 问我任何问题\n\n随时开始吧！`,
-        }]);
+        setAgentData(agent);
+
+        // 查找已有对话或创建新对话
+        const existing = await apiClient.findActiveConversation(agentId);
+        if (existing) {
+          setConversationId(existing.id);
+          const history = await apiClient.getMessages(existing.id);
+          if (history && history.length > 0) {
+            setMessages(history.map((m: any) => ({ id: m.id, role: m.role, content: m.content })));
+          } else {
+            setMessages([{ id: 'welcome', role: 'assistant', content: agent.welcomeMessage || `你好！我是${agent.name}。` }]);
+          }
+        } else {
+          const conv = await apiClient.createConversation(agentId, `与${agent.name}的对话`);
+          setConversationId(conv.id);
+          setMessages([{
+            id: 'welcome', role: 'assistant',
+            content: agent.welcomeMessage || `你好！我是你的${agent.name}。今天想学什么？\n\n• 和我对话练习\n• 让我出题测试\n• 问我任何问题\n\n随时开始吧！`,
+          }]);
+        }
       } catch {
         setMessages([{ id: 'err', role: 'assistant', content: '加载失败，请返回重试。' }]);
       }
@@ -66,22 +79,36 @@ export default function ChatScreen() {
     const aiMsg: ChatMessage = { id: `a_${Date.now()}`, role: 'assistant', content: '' };
     setMessages((prev) => [...prev, aiMsg]);
     try {
-      const res = await apiClient.streamChat({ conversationId, content: text, agentId });
-      const textBody = await res.text();
-      const lines = textBody.split('\n');
-      let full = '';
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        const data = line.slice(6);
-        if (data === '[DONE]') break;
-        try {
-          full += JSON.parse(data).content;
-        } catch {}
-      }
-      setMessages((prev) => {
-        const u = [...prev];
-        u[u.length - 1] = { ...u[u.length - 1], content: full };
-        return u;
+      // React Native 不支持 ReadableStream，使用 XMLHttpRequest 实现流式读取
+      await new Promise<void>((resolve, reject) => {
+        let full = '';
+        let lastIndex = 0;
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${apiClient['baseUrl']}/api/chat/stream`);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        const token = apiClient['token'];
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.onprogress = () => {
+          const newText = xhr.responseText.substring(lastIndex);
+          lastIndex = xhr.responseText.length;
+          const lines = newText.split('\n');
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            const data = line.slice(6);
+            if (data === '[DONE]') continue;
+            try {
+              full += JSON.parse(data).content;
+              setMessages((prev) => {
+                const u = [...prev];
+                u[u.length - 1] = { ...u[u.length - 1], content: full };
+                return u;
+              });
+            } catch {}
+          }
+        };
+        xhr.onload = () => resolve();
+        xhr.onerror = () => reject(new Error('网络错误'));
+        xhr.send(JSON.stringify({ conversationId, content: text, agentId }));
       });
     } catch {
       setMessages((prev) => {

@@ -321,9 +321,10 @@ export class DatabaseService implements OnModuleInit {
         homeDesc: '选择一位 AI 老师，开始你的学习之旅',
         announcement: '',
         paymentMethods: ['wechat', 'alipay'],
-        loginMethods: ['phone', 'password', 'wechat'],
+        loginMethods: ['phone', 'password'],
         icp: '',
         contactEmail: '',
+        primaryColor: '',
       }));
     });
     tx();

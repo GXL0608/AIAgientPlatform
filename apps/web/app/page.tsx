@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiClient, useAuth, useAgents, agentsStore } from './providers';
+import { apiClient, useAuth, useAgents, usePlatform, agentsStore } from './providers';
 import { useI18n } from './i18n';
 
 export default function HomePage() {
@@ -10,6 +10,7 @@ export default function HomePage() {
   const { user } = useAuth();
   const { agents, subscribedIds } = useAgents();
   const { t } = useI18n();
+  const { platform } = usePlatform();
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -41,9 +42,17 @@ export default function HomePage() {
   return (
     <div className="home-container">
       <div className="home-center">
-        <div className="home-logo">🎓</div>
-        <h1 className="home-greeting">{t('home.hello')}{user?.nickname ? `，${user.nickname}` : ''}</h1>
-        <p className="home-desc">{t('home.desc')}</p>
+        <div className="home-logo">{platform.logo || '🎓'}</div>
+        <h1 className="home-greeting">{platform.homeGreeting || t('home.hello')}{user?.nickname ? `，${user.nickname}` : ''}</h1>
+        <p className="home-desc">{platform.homeDesc || t('home.desc')}</p>
+
+        {/* 公告 */}
+        {platform.announcement && (
+          <div className="home-announcement">
+            <span className="home-announcement-icon">📢</span>
+            <span>{platform.announcement}</span>
+          </div>
+        )}
 
         {/* 统计卡片 */}
         <div className="home-stats">

@@ -7,10 +7,12 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiClient, authStore, settingsStore } from './providers';
+import { useI18n } from '../i18n';
 
 type LoginMethod = 'phone' | 'password';
 
 export default function LoginScreen() {
+  const { t } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [loginMethod, setLoginMethod] = useState<LoginMethod>('password');
   // phone login
@@ -26,17 +28,21 @@ export default function LoginScreen() {
   const router = useRouter();
   const codeRef = useRef<TextInput>(null);
 
-  const sendCode = () => {
+  const sendCode = async () => {
     if (!phone.trim() || countdown > 0) return;
-    apiClient.sendCode(phone).catch(() => {});
-    setCountdown(60);
-    const timer = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) { clearInterval(timer); return 0; }
-        return c - 1;
-      });
-    }, 1000);
-    codeRef.current?.focus();
+    try {
+      await apiClient.sendCode(phone);
+      setCountdown(60);
+      const timer = setInterval(() => {
+        setCountdown((c) => {
+          if (c <= 1) { clearInterval(timer); return 0; }
+          return c - 1;
+        });
+      }, 1000);
+      codeRef.current?.focus();
+    } catch {
+      Alert.alert(t('common.hint'), t('login.sendFailed'));
+    }
   };
 
   const canSubmit = loginMethod === 'phone'
@@ -65,7 +71,7 @@ export default function LoginScreen() {
       settingsStore.getState().setSettings(result.settings);
       router.replace('/(tabs)');
     } catch (e: any) {
-      Alert.alert('提示', e.message || '操作失败');
+      Alert.alert(t('common.hint'), e.message || t('login.failed'));
     } finally {
       setLoading(false);
     }
@@ -85,7 +91,7 @@ export default function LoginScreen() {
             <Text style={s.logo}>🎓</Text>
             <Text style={s.title}>AI 教育平台</Text>
             <Text style={s.subtitle}>
-              {mode === 'login' ? '登录你的账号' : '创建新账号'}
+              {mode === 'login' ? t('login.loginTitle') : t('login.registerTitle')}
             </Text>
           </View>
 
@@ -95,23 +101,23 @@ export default function LoginScreen() {
               style={[s.methodTab, loginMethod === 'password' && s.methodTabActive]}
               onPress={() => setLoginMethod('password')}
             >
-              <Text style={[s.methodTabText, loginMethod === 'password' && s.methodTabTextActive]}>账号密码</Text>
+              <Text style={[s.methodTabText, loginMethod === 'password' && s.methodTabTextActive]}>{t('login.password')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[s.methodTab, loginMethod === 'phone' && s.methodTabActive]}
               onPress={() => setLoginMethod('phone')}
             >
-              <Text style={[s.methodTabText, loginMethod === 'phone' && s.methodTabTextActive]}>短信验证码</Text>
+              <Text style={[s.methodTabText, loginMethod === 'phone' && s.methodTabTextActive]}>{t('login.phone')}</Text>
             </TouchableOpacity>
           </View>
 
           {loginMethod === 'password' ? (
             <>
               <View style={s.field}>
-                <Text style={s.label}>用户名</Text>
+                <Text style={s.label}>{t('login.username')}</Text>
                 <TextInput
                   style={s.input}
-                  placeholder="请输入用户名"
+                  placeholder={t('login.usernamePlaceholder')}
                   placeholderTextColor="#AEAEB2"
                   maxLength={32}
                   value={username}
@@ -121,10 +127,10 @@ export default function LoginScreen() {
                 />
               </View>
               <View style={s.field}>
-                <Text style={s.label}>密码</Text>
+                <Text style={s.label}>{t('login.passwordLabel')}</Text>
                 <TextInput
                   style={s.input}
-                  placeholder="请输入密码"
+                  placeholder={t('login.passwordPlaceholder')}
                   placeholderTextColor="#AEAEB2"
                   maxLength={64}
                   value={password}
@@ -138,10 +144,10 @@ export default function LoginScreen() {
           ) : (
             <>
               <View style={s.field}>
-                <Text style={s.label}>手机号</Text>
+                <Text style={s.label}>{t('login.phone')}</Text>
                 <TextInput
                   style={s.input}
-                  placeholder="请输入手机号"
+                  placeholder={t('login.phonePlaceholder')}
                   placeholderTextColor="#AEAEB2"
                   keyboardType="phone-pad"
                   maxLength={11}
@@ -152,12 +158,12 @@ export default function LoginScreen() {
                 />
               </View>
               <View style={s.field}>
-                <Text style={s.label}>验证码</Text>
+                <Text style={s.label}>{t('login.code')}</Text>
                 <View style={s.codeRow}>
                   <TextInput
                     ref={codeRef}
                     style={[s.input, s.codeInput]}
-                    placeholder="请输入验证码"
+                    placeholder={t('login.codePlaceholder')}
                     placeholderTextColor="#AEAEB2"
                     keyboardType="number-pad"
                     maxLength={6}
@@ -172,7 +178,7 @@ export default function LoginScreen() {
                     disabled={!phone.trim() || countdown > 0}
                   >
                     <Text style={s.codeBtnText}>
-                      {countdown > 0 ? `${countdown}s` : '获取验证码'}
+                      {countdown > 0 ? `${countdown}s` : t('login.getCode')}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -182,10 +188,10 @@ export default function LoginScreen() {
 
           {mode === 'register' && (
             <View style={s.field}>
-              <Text style={s.label}>昵称</Text>
+              <Text style={s.label}>{t('login.nickname')}</Text>
               <TextInput
                 style={s.input}
-                placeholder="给自己取个名字"
+                placeholder={t('login.nicknamePlaceholder')}
                 placeholderTextColor="#AEAEB2"
                 maxLength={20}
                 value={nickname}
@@ -200,29 +206,18 @@ export default function LoginScreen() {
             disabled={!canSubmit}
           >
             <Text style={s.submitBtnText}>
-              {loading ? '请稍候...' : mode === 'login' ? '登录' : '注册'}
+              {loading ? t('login.loading') : mode === 'login' ? t('login.submit') : t('login.register')}
             </Text>
-          </TouchableOpacity>
-
-          {/* 微信登录 */}
-          <View style={s.divider}>
-            <View style={s.dividerLine} />
-            <Text style={s.dividerText}>其他登录方式</Text>
-            <View style={s.dividerLine} />
-          </View>
-
-          <TouchableOpacity style={s.wechatBtn}>
-            <Text style={s.wechatBtnText}>💬 微信登录</Text>
           </TouchableOpacity>
 
           {/* 切换 */}
           <View style={s.switchRow}>
             <Text style={s.switchText}>
-              {mode === 'login' ? '还没有账号？' : '已有账号？'}
+              {mode === 'login' ? t('login.noAccount') : t('login.hasAccount')}
             </Text>
             <TouchableOpacity onPress={() => setMode(mode === 'login' ? 'register' : 'login')}>
               <Text style={s.switchLink}>
-                {mode === 'login' ? '立即注册' : '去登录'}
+                {mode === 'login' ? t('login.goRegister') : t('login.goLogin')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -274,16 +269,6 @@ const s = StyleSheet.create({
   },
   submitBtnDisabled: { backgroundColor: '#D1D5DB' },
   submitBtnText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
-
-  divider: { flexDirection: 'row', alignItems: 'center', marginVertical: 24 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: '#F2F2F7' },
-  dividerText: { paddingHorizontal: 12, fontSize: 12, color: '#AEAEB2' },
-
-  wechatBtn: {
-    borderRadius: 8, borderWidth: 1, borderColor: '#E8E8ED',
-    backgroundColor: '#FFF', paddingVertical: 12, alignItems: 'center',
-  },
-  wechatBtnText: { fontSize: 14, color: '#1D1D1F' },
 
   switchRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
   switchText: { fontSize: 13, color: '#86868B' },

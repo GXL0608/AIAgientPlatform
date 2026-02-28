@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth, authStore, apiClient } from '../providers';
+import { useAuth, usePlatform, authStore, apiClient } from '../providers';
 import { useI18n } from '../i18n';
 
 export default function Sidebar() {
@@ -11,9 +11,17 @@ export default function Sidebar() {
   const router = useRouter();
   const { user } = useAuth();
   const { t } = useI18n();
+  const { platform } = usePlatform();
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [subCount, setSubCount] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    apiClient.getMySubscriptions()
+      .then((subs) => setSubCount(subs.length))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -43,8 +51,8 @@ export default function Sidebar() {
     <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <div className="sidebar-header">
         <div className="sidebar-logo">
-          <div className="sidebar-logo-icon">E</div>
-          {!collapsed && <span>{t('sidebar.title')}</span>}
+          <div className="sidebar-logo-icon">{platform.logo || 'E'}</div>
+          {!collapsed && <span>{platform.name || t('sidebar.title')}</span>}
         </div>
         <button className="sidebar-collapse-btn" onClick={() => setCollapsed(!collapsed)} title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}>
           {collapsed ? '→' : '←'}
@@ -87,23 +95,23 @@ export default function Sidebar() {
               </div>
             )}
             {isAdmin && (
-              <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/config'); }}>
-                <span>⚙️</span><span>选项配置</span>
-              </div>
-            )}
-            {isAdmin && (
-              <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/bundles'); }}>
-                <span>📦</span><span>组合包管理</span>
-              </div>
-            )}
-            {isAdmin && (
               <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/platform'); }}>
-                <span>🏢</span><span>平台设置</span>
+                <span>🏢</span><span>{t('sidebar.platformSettings')}</span>
+              </div>
+            )}
+            {isAdmin && (
+              <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/models'); }}>
+                <span>🧩</span><span>{t('sidebar.modelAdmin')}</span>
+              </div>
+            )}
+            {isAdmin && (
+              <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/logs'); }}>
+                <span>📊</span><span>{t('sidebar.dataPanel')}</span>
               </div>
             )}
             {isAdmin && (
               <div className="sidebar-menu-item" onClick={() => { setMenuOpen(false); router.push('/admin/users'); }}>
-                <span>👥</span><span>用户管理</span>
+                <span>👥</span><span>{t('sidebar.userAdmin')}</span>
               </div>
             )}
             <div className="sidebar-menu-divider" />
@@ -117,7 +125,7 @@ export default function Sidebar() {
           {!collapsed && (
             <div className="sidebar-user-info">
               <div className="sidebar-user-name">{user?.nickname || t('common.user')}</div>
-              <div className="sidebar-user-plan">{isAdmin ? t('common.admin') : t('common.freeUser')}</div>
+              <div className="sidebar-user-plan">{isAdmin ? t('common.admin') : subCount > 0 ? `${subCount} 个订阅` : t('common.freeUser')}</div>
             </div>
           )}
         </div>

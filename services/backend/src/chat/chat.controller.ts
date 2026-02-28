@@ -1,10 +1,11 @@
-import { Controller, Post, Body, Get, Param, Res, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, Get, Param, Query, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { ChatService } from './chat.service';
 import { AgentsService } from '../agents/agents.service';
 import { LlmService, ChatMessage } from '../llm/llm.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { JwtGuard } from '../auth/jwt.guard';
+import { AdminGuard } from '../auth/admin.guard';
 import { CurrentUser } from '../auth/user.decorator';
 
 @Controller('chat')
@@ -22,12 +23,37 @@ export class ChatController {
     return { code: 0, message: 'ok', data: this.chatService.getConversations(userId) };
   }
 
+  @Post('conversations/clear')
+  clearConversations(@CurrentUser('sub') userId: string) {
+    this.chatService.clearConversations(userId);
+    return { code: 0, message: '对话记录已清除', data: null };
+  }
+
   @Post('conversations')
   createConversation(
     @CurrentUser('sub') userId: string,
     @Body() body: { agentId: string; title?: string },
   ) {
     const conv = this.chatService.createConversation(userId, body.agentId, body.title);
+    return { code: 0, message: 'ok', data: conv };
+  }
+
+  @Get('conversations/active/:agentId')
+  findActiveConversation(
+    @CurrentUser('sub') userId: string,
+    @Param('agentId') agentId: string,
+  ) {
+    const conv = this.chatService.findActiveConversation(userId, agentId);
+    return { code: 0, message: 'ok', data: conv };
+  }
+
+  @Get('conversations/:id/detail')
+  getConversation(
+    @CurrentUser('sub') userId: string,
+    @Param('id') convId: string,
+  ) {
+    const conv = this.chatService.getConversationById(convId, userId);
+    if (!conv) return { code: 404, message: '对话不存在', data: null };
     return { code: 0, message: 'ok', data: conv };
   }
 
@@ -120,5 +146,38 @@ export class ChatController {
       res.write('data: [DONE]\n\n');
       res.end();
     }
+  }
+
+  // ---- 管理员接口 ----
+
+  @Get('admin/conversations')
+  @UseGuards(AdminGuard)
+  getConversationsAdmin(
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+    @Query('agentId') agentId?: string,
+    @Query('userId') userId?: string,
+    @Query('keyword') keyword?: string,
+  ) {
+    const data = this.chatService.getConversationsAdmin({
+      page: page ? Number(page) : 1,
+      pageSize: pageSize ? Number(pageSize) : 20,
+      agentId, userId, keyword,
+    });
+    return { code: 0, message: 'ok', data };
+  }
+
+  @Get('admin/conversations/:id/messages')
+  @UseGuards(AdminGuard)
+  getMessagesAdmin(@Param('id') convId: string) {
+    const data = this.chatService.getMessagesAdmin(convId);
+    return { code: 0, message: 'ok', data };
+  }
+
+  @Get('admin/stats')
+  @UseGuards(AdminGuard)
+  getUsageStats() {
+    const data = this.chatService.getUsageStats();
+    return { code: 0, message: 'ok', data };
   }
 }

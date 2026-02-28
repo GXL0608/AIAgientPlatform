@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity, Switch, Alert, TextInput,
 } from 'react-native';
@@ -63,6 +63,13 @@ export default function ProfileScreen() {
   const [editingNickname, setEditingNickname] = useState(false);
   const [nickname, setNickname] = useState(user?.nickname || '');
   const [savingNickname, setSavingNickname] = useState(false);
+  const [subCount, setSubCount] = useState(0);
+
+  useEffect(() => {
+    apiClient.getMySubscriptions()
+      .then((subs) => setSubCount(subs.length))
+      .catch(() => {});
+  }, []);
 
   const persistSetting = (key: string, value: any) => {
     settingsStore.getState().updateSetting(key as any, value);
@@ -75,9 +82,40 @@ export default function ProfileScreen() {
     persistSetting(key, !(settings as any)[key]);
   };
 
-  const handleAction = (key: string) => {
-    if (key === 'clearHistory') Alert.alert('提示', '对话记录已清除');
-    else if (key === 'clearCache') Alert.alert('提示', '缓存已清除');
+  const handleAction = async (key: string) => {
+    if (key === 'clearHistory') {
+      Alert.alert('确认', '确定清除所有对话记录？此操作不可恢复。', [
+        { text: '取消', style: 'cancel' },
+        { text: '确定', style: 'destructive', onPress: async () => {
+          try {
+            await apiClient.clearConversations();
+            Alert.alert('提示', '对话记录已清除');
+          } catch {
+            Alert.alert('提示', '清除失败，请重试');
+          }
+        }},
+      ]);
+    } else if (key === 'clearCache') {
+      Alert.alert('确认', '确定清除本地缓存？', [
+        { text: '取消', style: 'cancel' },
+        { text: '确定', onPress: async () => {
+          try {
+            const token = await AsyncStorage.getItem('token');
+            const user = await AsyncStorage.getItem('user');
+            await AsyncStorage.clear();
+            if (token) await AsyncStorage.setItem('token', token);
+            if (user) await AsyncStorage.setItem('user', user);
+            Alert.alert('提示', '缓存已清除');
+          } catch {
+            Alert.alert('提示', '清除失败');
+          }
+        }},
+      ]);
+    } else if (key === 'feedback') {
+      Alert.alert('意见反馈', '请发送邮件至 support@example.com');
+    } else if (key === 'privacy') {
+      Alert.alert('隐私政策', '我们重视您的隐私，详情请访问平台官网查看完整隐私政策。');
+    }
   };
 
   const handleSaveNickname = async () => {
@@ -97,7 +135,9 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = async () => {
-    await AsyncStorage.multiRemove(['token', 'user', 'settings']);
+    await AsyncStorage.removeItem('token');
+    await AsyncStorage.removeItem('user');
+    await AsyncStorage.removeItem('settings');
     apiClient.clearToken();
     authStore.getState().clearAuth();
     router.replace('/login');
@@ -155,7 +195,7 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             )}
             <View style={st.planBadge}>
-              <Text style={st.planText}>免费版</Text>
+              <Text style={st.planText}>{subCount > 0 ? `${subCount} 个订阅` : '免费版'}</Text>
             </View>
           </View>
         </View>

@@ -76,6 +76,7 @@ export default function AdminPage() {
   const [EXAM_OPTIONS, setExamOptions] = useState(DEFAULT_EXAMS);
   const [CAPABILITY_OPTIONS, setCapabilityOptions] = useState(DEFAULT_CAPABILITIES);
   const [ICON_OPTIONS, setIconOptions] = useState(DEFAULT_ICONS);
+  const [MODEL_OPTIONS, setModelOptions] = useState<{ id: string; name: string; provider: string }[]>([]);
 
   useEffect(() => {
     fetch('http://localhost:3001/api/system-config')
@@ -93,6 +94,11 @@ export default function AdminPage() {
           setStageMap(map);
         }
       })
+      .catch(() => {});
+    // 加载可用模型列表
+    fetch('http://localhost:3001/api/llm/models')
+      .then((r) => r.json())
+      .then((res) => { if (res.code === 0) setModelOptions(res.data || []); })
       .catch(() => {});
   }, []);
 
@@ -214,7 +220,7 @@ export default function AdminPage() {
                 <td style={{ fontSize: 20 }}>{a.avatar || '🤖'}</td>
                 <td style={{ fontWeight: 500 }}>{a.name}</td>
                 <td>{stageMap[a.stage] || a.stage}</td>
-                <td>{a.subject}</td>
+                <td>{SUBJECT_OPTIONS.find((s) => s.value === a.subject)?.label || a.subject}</td>
                 <td>
                   {a.pricingType === 'paid'
                     ? <span style={{ color: 'var(--primary)', fontWeight: 500 }}>¥{((a.monthlyPrice || 0) / 100)}/月</span>
@@ -345,10 +351,20 @@ export default function AdminPage() {
             <div style={{ border: '1px solid var(--border-color)', borderRadius: 8, padding: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10, color: 'var(--text-primary)' }}>模型配置</div>
               <div className="admin-modal-field">
-                <label>模型路由 <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 400 }}>（JSON 格式，按能力分配模型）</span></label>
-                <textarea value={form.modelRouting} onChange={(e) => setForm({ ...form, modelRouting: e.target.value })}
-                  placeholder='{"dialogue":"default","essay_review":"claude-opus"}' rows={2}
-                  style={{ fontFamily: 'monospace', fontSize: 12 }} />
+                <label>对话模型</label>
+                <select value={(() => { try { return JSON.parse(form.modelRouting)?.dialogue || 'default'; } catch { return 'default'; } })()}
+                  onChange={(e) => {
+                    let routing: Record<string, string> = {};
+                    try { routing = JSON.parse(form.modelRouting); } catch {}
+                    routing.dialogue = e.target.value;
+                    setForm({ ...form, modelRouting: JSON.stringify(routing) });
+                  }}>
+                  {MODEL_OPTIONS.length > 0 ? (
+                    MODEL_OPTIONS.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.provider})</option>)
+                  ) : (
+                    <option value="default">默认模型</option>
+                  )}
+                </select>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
                 <div className="admin-modal-field">

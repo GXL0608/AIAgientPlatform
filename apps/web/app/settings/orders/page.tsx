@@ -60,7 +60,7 @@ export default function OrdersPage() {
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <span style={{ fontSize: 'var(--fs-13)', color: 'var(--text-secondary)' }}>
-                    {order.order_type === 'bundle' ? '组合包' : '智能体'} · {order.billing_cycle}
+                    {order.orderType === 'bundle' ? '组合包' : '智能体'} · {order.billingCycle}
                   </span>
                   <span style={{
                     fontSize: 'var(--fs-12)', padding: '2px 8px', borderRadius: 8,
@@ -72,7 +72,7 @@ export default function OrdersPage() {
                     ¥{(order.amount / 100).toFixed(2)}
                   </span>
                   <span style={{ fontSize: 'var(--fs-12)', color: 'var(--text-tertiary)' }}>
-                    {order.created_at ? new Date(order.created_at).toLocaleString() : ''}
+                    {order.createdAt ? new Date(order.createdAt).toLocaleString() : ''}
                   </span>
                 </div>
               </div>

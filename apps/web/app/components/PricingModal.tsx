@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { apiClient } from '../providers';
+import { apiClient, usePlatform } from '../providers';
 import { useI18n } from '../i18n';
 import { useDialog } from './Dialog';
 import type { AgentPricing } from '@edu/types';
@@ -53,8 +53,8 @@ function qrImageUrl(text: string, size = 200): string {
 export default function PricingModal({ pricing, onClose, onSuccess }: Props) {
   const { t } = useI18n();
   const { alert } = useDialog();
+  const { platform } = usePlatform();
   const [cycle, setCycle] = useState<'monthly' | 'quarterly' | 'yearly'>('quarterly');
-  const [payMethod, setPayMethod] = useState('wechat');
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<Step>('select');
   const [payUrl, setPayUrl] = useState('');
@@ -63,6 +63,12 @@ export default function PricingModal({ pricing, onClose, onSuccess }: Props) {
   const [errorMsg, setErrorMsg] = useState('');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // 根据平台配置过滤可用的支付方式
+  const availablePayMethods = PAYMENT_METHODS.filter(
+    (m) => !platform.paymentMethods?.length || platform.paymentMethods.includes(m.id),
+  );
+  const [payMethod, setPayMethod] = useState(availablePayMethods[0]?.id || 'wechat');
 
   const plans = [
     { key: 'monthly' as const, price: pricing.monthlyPrice, label: t('sub.monthly'), unit: t('sub.perMonth'), save: '' },
@@ -74,7 +80,7 @@ export default function PricingModal({ pricing, onClose, onSuccess }: Props) {
 
   const displayPrice = (cents: number) => (cents / 100).toFixed(2);
   const currentPlan = plans.find((p) => p.key === cycle)!;
-  const currentPayment = PAYMENT_METHODS.find((m) => m.id === payMethod)!;
+  const currentPayment = availablePayMethods.find((m) => m.id === payMethod) || PAYMENT_METHODS[0];
 
   // 清理定时器
   useEffect(() => {
@@ -320,7 +326,7 @@ export default function PricingModal({ pricing, onClose, onSuccess }: Props) {
         <div style={{ padding: '0 24px 8px' }}>
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8, fontWeight: 500 }}>{t('sub.payMethod')}</div>
           <div style={{ display: 'flex', gap: 10 }}>
-            {PAYMENT_METHODS.map((m) => {
+            {availablePayMethods.map((m) => {
               const selected = payMethod === m.id;
               return (
                 <button key={m.id} onClick={() => setPayMethod(m.id)} style={{

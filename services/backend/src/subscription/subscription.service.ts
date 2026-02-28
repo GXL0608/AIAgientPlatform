@@ -55,6 +55,7 @@ export class SubscriptionService {
   }
   /** 获取用户所有订阅 */
   getUserSubscriptions(userId: string) {
+    this.cleanExpiredSubscriptions();
     const d = this.db.getDb();
     return d.prepare(`
       SELECT s.*, a.name as agent_name, a.avatar as agent_avatar
@@ -81,6 +82,11 @@ export class SubscriptionService {
     const d = this.db.getDb();
     const pricing = this.getAgentPricing(agentId);
     if (!pricing) throw new Error('Agent not found');
+
+    // 防止绕过付费：付费智能体必须通过支付订单订阅
+    if (pricing.pricingType === 'paid' && !orderId) {
+      throw new Error('付费智能体需要通过支付订阅');
+    }
 
     // 计算订阅时长
     const now = new Date();
@@ -417,9 +423,36 @@ export class SubscriptionService {
   getUserOrders(userId: string, page = 1, pageSize = 20) {
     const d = this.db.getDb();
     const offset = (page - 1) * pageSize;
-    const items = d.prepare(`SELECT * FROM payment_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`).all(userId, pageSize, offset);
+    const items = d.prepare(`SELECT * FROM payment_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`).all(userId, pageSize, offset).map(this.mapOrder);
     const total = (d.prepare(`SELECT COUNT(*) as c FROM payment_orders WHERE user_id = ?`).get(userId) as any).c;
     return { items, total, page, pageSize };
+  }
+
+  private mapOrder(row: any) {
+    return {
+      id: row.id,
+      userId: row.user_id,
+      orderType: row.order_type,
+      referenceId: row.reference_id,
+      billingCycle: row.billing_cycle,
+      amount: row.amount,
+      originalAmount: row.original_amount,
+      paymentMethod: row.payment_method,
+      status: row.status,
+      expireAt: row.expire_at,
+      paidAt: row.paid_at,
+      createdAt: row.created_at,
+    };
+  }
+
+  /** 清理过期订阅，将过期的 active/trial 状态改为 expired */
+  cleanExpiredSubscriptions() {
+    const d = this.db.getDb();
+    d.prepare(`
+      UPDATE agent_subscriptions SET status = 'expired'
+      WHERE status IN ('active', 'trial')
+        AND end_date IS NOT NULL AND end_date <= datetime('now')
+    `).run();
   }
 
   private mapSubscription(row: any) {

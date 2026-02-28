@@ -1,92 +1,75 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  TouchableOpacity,
+  View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const SHORTCUTS = [
-  { icon: '📖', title: '英语学习', desc: '和 AI 老师对话练习', agentId: 'junior-english' },
-  { icon: '📝', title: '做题练习', desc: '真题模拟，AI 批改', agentId: 'senior-english' },
-  { icon: '✍️', title: '作文批改', desc: '提交作文，获取点评', agentId: 'college-english' },
-  { icon: '🎤', title: '口语对话', desc: '模拟真实场景', agentId: 'toefl-english' },
-];
+import { apiClient, useAuth, agentsStore, useAgents } from '../providers';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [input, setInput] = useState('');
+  const { isAuthenticated } = useAuth();
+  const { agents, subscribedIds } = useAgents();
+  const [loading, setLoading] = useState(true);
 
-  const handleSend = () => {
-    const text = input.trim();
-    if (!text) return;
-    router.push(`/chat/new`);
-  };
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    Promise.all([
+      apiClient.getAgents().then((data) => agentsStore.getState().setAgents(data)),
+      apiClient.getSubscribedAgents()
+        .then((data) => agentsStore.getState().setSubscribedIds(data.map((a) => a.id)))
+        .catch(() => {}),
+    ]).finally(() => setLoading(false));
+  }, [isAuthenticated]);
+
+  const subscribedAgents = agents.filter((a) => subscribedIds.has(a.id)).slice(0, 4);
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>
-      <View style={s.content}>
-        {/* 居中欢迎区 */}
+      <ScrollView contentContainerStyle={s.scroll}>
         <View style={s.center}>
           <View style={s.logo}>
             <Text style={s.logoText}>E</Text>
           </View>
           <Text style={s.greeting}>你好，今天想学什么？</Text>
-          <Text style={s.subtitle}>选择 AI 老师开始学习，或直接提问</Text>
+          <Text style={s.subtitle}>选择 AI 老师开始学习</Text>
 
-          {/* 快捷功能 */}
-          <View style={s.shortcuts}>
-            {SHORTCUTS.map((item) => (
-              <TouchableOpacity
-                key={item.title}
-                style={s.shortcutCard}
-                activeOpacity={0.7}
-                onPress={() => router.push(`/chat/${item.agentId}`)}
-              >
-                <Text style={s.shortcutIcon}>{item.icon}</Text>
-                <View style={s.shortcutInfo}>
-                  <Text style={s.shortcutTitle}>{item.title}</Text>
-                  <Text style={s.shortcutDesc}>{item.desc}</Text>
-                </View>
+          {loading ? (
+            <Text style={{ color: '#AEAEB2', marginTop: 20 }}>加载中...</Text>
+          ) : subscribedAgents.length > 0 ? (
+            <View style={s.shortcuts}>
+              {subscribedAgents.map((agent) => (
+                <TouchableOpacity
+                  key={agent.id}
+                  style={s.shortcutCard}
+                  activeOpacity={0.7}
+                  onPress={() => router.push(`/chat/${agent.id}`)}
+                >
+                  <Text style={s.shortcutIcon}>{agent.avatar || '🤖'}</Text>
+                  <View style={s.shortcutInfo}>
+                    <Text style={s.shortcutTitle}>{agent.name}</Text>
+                    <Text style={s.shortcutDesc} numberOfLines={1}>{agent.description || agent.teachingStyle || ''}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : (
+            <View style={s.emptyHint}>
+              <Text style={s.emptyText}>还没有订阅智能体</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/discover')}>
+                <Text style={s.goStoreLink}>去广场看看 →</Text>
               </TouchableOpacity>
-            ))}
-          </View>
+            </View>
+          )}
         </View>
-
-        {/* 底部输入框 */}
-        <View style={s.inputArea}>
-          <View style={s.inputWrapper}>
-            <TextInput
-              style={s.input}
-              value={input}
-              onChangeText={setInput}
-              placeholder="输入你想问的问题..."
-              placeholderTextColor="#AEAEB2"
-              multiline
-              returnKeyType="send"
-              onSubmitEditing={handleSend}
-            />
-            <TouchableOpacity
-              style={[s.sendBtn, !input.trim() && s.sendBtnDisabled]}
-              onPress={handleSend}
-              disabled={!input.trim()}
-            >
-              <Text style={s.sendBtnText}>↑</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F5F5F7' },
-  content: { flex: 1, justifyContent: 'space-between' },
-
+  scroll: { flexGrow: 1, justifyContent: 'center' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
   logo: {
     width: 48, height: 48, borderRadius: 12,
@@ -96,7 +79,6 @@ const s = StyleSheet.create({
   logoText: { color: '#FFF', fontSize: 22, fontWeight: '700' },
   greeting: { fontSize: 24, fontWeight: '600', color: '#1D1D1F', marginBottom: 6 },
   subtitle: { fontSize: 14, color: '#86868B', marginBottom: 28 },
-
   shortcuts: {
     flexDirection: 'row', flexWrap: 'wrap',
     justifyContent: 'center', gap: 10, width: '100%', maxWidth: 400,
@@ -111,23 +93,7 @@ const s = StyleSheet.create({
   shortcutInfo: { flex: 1 },
   shortcutTitle: { fontSize: 13, fontWeight: '600', color: '#1D1D1F' },
   shortcutDesc: { fontSize: 11, color: '#AEAEB2', marginTop: 1 },
-
-  inputArea: { paddingHorizontal: 16, paddingBottom: 8 },
-  inputWrapper: {
-    flexDirection: 'row', alignItems: 'flex-end',
-    backgroundColor: '#FFF', borderRadius: 16,
-    borderWidth: 1, borderColor: '#E8E8ED',
-    paddingHorizontal: 14, paddingVertical: 10,
-  },
-  input: {
-    flex: 1, fontSize: 15, color: '#1D1D1F',
-    minHeight: 22, maxHeight: 100, lineHeight: 20, paddingVertical: 0,
-  },
-  sendBtn: {
-    width: 30, height: 30, borderRadius: 15,
-    backgroundColor: '#4F46E5', justifyContent: 'center', alignItems: 'center',
-    marginLeft: 8,
-  },
-  sendBtnDisabled: { backgroundColor: '#D1D5DB' },
-  sendBtnText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
+  emptyHint: { alignItems: 'center', marginTop: 20 },
+  emptyText: { fontSize: 14, color: '#AEAEB2', marginBottom: 8 },
+  goStoreLink: { fontSize: 14, color: '#4F46E5', fontWeight: '500' },
 });

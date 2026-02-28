@@ -6,13 +6,11 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiClient, useAgents, agentsStore } from '../providers';
 import PricingModal from '../../components/PricingModal';
+import { useI18n } from '../../i18n';
 
-const ICON_MAP: Record<string, { icon: string; color: string }> = {
-  'primary-english': { icon: '🎒', color: '#10B981' },
-  'junior-english': { icon: '📚', color: '#4F46E5' },
-  'senior-english': { icon: '🎯', color: '#F59E0B' },
-  'college-english': { icon: '🎓', color: '#8B5CF6' },
-  'toefl-english': { icon: '✈️', color: '#EC4899' },
+const STAGE_COLORS: Record<string, string> = {
+  primary: '#10B981', junior_high: '#4F46E5', senior_high: '#F59E0B',
+  college: '#8B5CF6', abroad: '#EC4899',
 };
 
 const STAGE_TABS: { key: string; label: string }[] = [
@@ -25,6 +23,7 @@ const STAGE_TABS: { key: string; label: string }[] = [
 ];
 
 export default function DiscoverScreen() {
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [activeStage, setActiveStage] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -45,7 +44,11 @@ export default function DiscoverScreen() {
     const isSubbed = subscribedIds.has(agentId);
     if (isSubbed) {
       agentsStore.getState().removeSubscription(agentId);
-      await apiClient.unsubscribeAgent(agentId).catch(() => {});
+      try {
+        await apiClient.unsubscribeAgent(agentId);
+      } catch {
+        agentsStore.getState().addSubscription(agentId);
+      }
     } else {
       try {
         const pricing = await apiClient.getAgentPricing(agentId);
@@ -55,7 +58,11 @@ export default function DiscoverScreen() {
         }
       } catch {}
       agentsStore.getState().addSubscription(agentId);
-      await apiClient.subscribeAgent(agentId).catch(() => {});
+      try {
+        await apiClient.subscribeAgent(agentId);
+      } catch {
+        agentsStore.getState().removeSubscription(agentId);
+      }
     }
   };
 
@@ -68,12 +75,12 @@ export default function DiscoverScreen() {
   return (
     <SafeAreaView style={s.container} edges={['top']}>
       <View style={s.header}>
-        <Text style={s.title}>智能体</Text>
-        <Text style={s.subtitle}>选择你的 AI 老师</Text>
+        <Text style={s.title}>{t('discover.title')}</Text>
+        <Text style={s.subtitle}>{t('discover.subtitle')}</Text>
       </View>
       <View style={s.searchBar}>
         <Text style={s.searchIcon}>🔍</Text>
-        <TextInput style={s.searchInput} placeholder="搜索智能体..." placeholderTextColor="#AEAEB2" value={search} onChangeText={setSearch} />
+        <TextInput style={s.searchInput} placeholder={t('discover.search')} placeholderTextColor="#AEAEB2" value={search} onChangeText={setSearch} />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.stageTabs} contentContainerStyle={s.stageTabsContent}>
         {STAGE_TABS.map((tab) => (
@@ -87,11 +94,11 @@ export default function DiscoverScreen() {
         ))}
       </ScrollView>
       {loading ? (
-        <View style={s.empty}><Text style={s.emptyText}>加载中...</Text></View>
+        <View style={s.empty}><Text style={s.emptyText}>{t('discover.loading')}</Text></View>
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.grid}>
           {filtered.map((agent) => {
-            const v = ICON_MAP[agent.id] || { icon: '🤖', color: '#6366F1' };
+            const v = { icon: agent.avatar || '🤖', color: STAGE_COLORS[agent.stage] || '#6366F1' };
             const isSubbed = subscribedIds.has(agent.id);
             return (
               <TouchableOpacity key={agent.id} style={s.card} activeOpacity={0.7} onPress={() => router.push(`/chat/${agent.id}`)}>

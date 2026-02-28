@@ -15,11 +15,17 @@ export default function SettingsPage() {
   const [nickname, setNickname] = useState(user?.nickname || '');
   const [saving, setSaving] = useState(false);
 
+  const [saveError, setSaveError] = useState('');
+
   const persistSetting = (key: keyof UserSettings, value: any) => {
+    setSaveError('');
     settingsStore.getState().updateSetting(key, value);
     const updated = { ...settingsStore.getState().settings };
     localStorage.setItem('settings', JSON.stringify(updated));
-    apiClient.updateSettings({ [key]: value }).catch(() => {});
+    apiClient.updateSettings({ [key]: value }).catch((err) => {
+      setSaveError('设置保存失败，请重试');
+      setTimeout(() => setSaveError(''), 3000);
+    });
   };
 
   const handleSelect = (key: keyof UserSettings, value: string) => {
@@ -73,6 +79,9 @@ export default function SettingsPage() {
         <h1 className="settings-title">{t('settings.title')}</h1>
       </div>
       <div className="settings-body">
+        {saveError && (
+          <div style={{ color: '#EF4444', fontSize: 13, textAlign: 'center', padding: '8px 0' }}>{saveError}</div>
+        )}
         {/* 个人信息 */}
         <div className="settings-section">
           <div className="settings-section-title">{t('settings.personalInfo')}</div>

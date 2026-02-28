@@ -3,6 +3,7 @@ import { View, Text, FlatList, StyleSheet, TouchableOpacity } from 'react-native
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiClient, useAuth } from '../providers';
+import { useI18n } from '../../i18n';
 
 interface ConversationItem {
   id: string;
@@ -15,6 +16,7 @@ interface ConversationItem {
 export default function ConversationsScreen() {
   const router = useRouter();
   const { isAuthenticated } = useAuth();
+  const { t } = useI18n();
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -33,7 +35,7 @@ export default function ConversationsScreen() {
   }, [isAuthenticated]);
 
   const renderItem = ({ item }: { item: ConversationItem }) => (
-    <TouchableOpacity style={s.item} activeOpacity={0.7} onPress={() => router.push(`/chat/${item.id}`)}>
+    <TouchableOpacity style={s.item} activeOpacity={0.7} onPress={() => router.push(`/chat/${item.id}?mode=resume`)}>
       <View style={s.avatar}>
         <Text style={s.avatarText}>💬</Text>
       </View>
@@ -50,7 +52,7 @@ export default function ConversationsScreen() {
   return (
     <SafeAreaView style={s.container} edges={['top']}>
       <View style={s.header}>
-        <Text style={s.title}>历史对话</Text>
+        <Text style={s.title}>{t('conversations.title')}</Text>
       </View>
       <FlatList
         data={conversations}
@@ -73,7 +75,7 @@ export default function ConversationsScreen() {
         }}
         ListEmptyComponent={
           <View style={s.empty}>
-            <Text style={s.emptyText}>{loading ? '加载中...' : '暂无对话记录'}</Text>
+            <Text style={s.emptyText}>{loading ? t('conversations.loading') : t('conversations.empty')}</Text>
           </View>
         }
       />

@@ -13,10 +13,25 @@ export default function MyAgentsPage() {
   const { t } = useI18n();
   const { confirm } = useDialog();
 
-  const STAGE_MAP: Record<string, string> = {
+  // 动态加载学段配置，构建 STAGE_MAP
+  const DEFAULT_STAGE_MAP: Record<string, string> = {
     primary: t('stage.primary'), junior_high: t('stage.junior_high'), senior_high: t('stage.senior_high'),
     college: t('stage.college'), abroad: t('stage.abroad'),
   };
+  const [STAGE_MAP, setStageMap] = useState(DEFAULT_STAGE_MAP);
+
+  useEffect(() => {
+    fetch('http://localhost:3001/api/system-config/stages')
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.code === 0 && res.data?.length) {
+          const map: Record<string, string> = {};
+          res.data.forEach((s: { label: string; value: string }) => { map[s.value] = s.label; });
+          setStageMap(map);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const STAGE_COLORS: Record<string, string> = {
     primary: '#10B981', junior_high: '#4F46E5', senior_high: '#F59E0B',
     college: '#8B5CF6', abroad: '#EC4899',
@@ -56,7 +71,11 @@ export default function MyAgentsPage() {
     });
     if (!ok) return;
     agentsStore.getState().removeSubscription(agentId);
-    await apiClient.unsubscribeAgent(agentId).catch(() => {});
+    try {
+      await apiClient.unsubscribeAgent(agentId);
+    } catch {
+      agentsStore.getState().addSubscription(agentId);
+    }
   };
 
   const myAgents = agents.filter((a) => subscribedIds.has(a.id));
